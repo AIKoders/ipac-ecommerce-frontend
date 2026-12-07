@@ -95,7 +95,7 @@ Pages, islands and stores never import an adapter or a fixture, and never comput
 The switch is per group, not all at once. The groups are `store`, `account` (sign-in, account, newsletter), `shop` (catalog, cart, checkout options), `orders`, `content` and `forms` (contact).
 
 1. Set `PUBLIC_API_URL` (the store surface, `…/store/v1`) and `PUBLIC_KART_KEY` (`pk_…`) in Koda for the environment.
-2. Set `PUBLIC_API_<GROUP>=kart` for the group. Unset means `mock`. The config refuses a plan that cannot work: a group that is not in `KART_READY` (`src/lib/api/composition/plan.ts`, empty until a group is verified against Kart), `shop` without `account` and `orders` on Kart, or the retired `PUBLIC_API_MODE=http`.
+2. Set `PUBLIC_API_<GROUP>=kart` for the group. Unset means `mock`. The config refuses a plan that cannot work: a group that is not in `KART_READY` (`src/lib/api/composition/plan.ts`, empty until a group is verified against Kart), `shop` without `account` and `orders` on Kart, `orders` without `shop` and `account` on Kart, a Kart group without `PUBLIC_API_URL` and `PUBLIC_KART_KEY`, or the retired `PUBLIC_API_MODE=http`. (Phase 1 prerequisite: the account port is split before `account` can go to Kart alone.)
 3. Check `src/lib/api/adapters/kart/routes.ts` and the `mappers` against Kart's OpenAPI: they are the only code that knows the wire format.
 4. Deploy. The adapter a group does not use, and the mock fixtures when nothing uses the mock, are left out of the bundle.
 
