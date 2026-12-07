@@ -1,3 +1,6 @@
+/**
+ * The Kart adapter's newsletter port: sends a subscription to Kart.
+ */
 import type { NewsletterPort } from '../../../ports/newsletter';
 import { ROUTES } from '../routes';
 import type { KartContext } from '../state';

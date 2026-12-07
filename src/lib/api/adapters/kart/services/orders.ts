@@ -1,3 +1,7 @@
+/**
+ * The Kart adapter's orders port: places and reads orders over Kart's store
+ * routes, mapped into the domain model.
+ */
 import type { Order } from '../../../domain';
 import type { OrdersPort } from '../../../ports/orders';
 import { adapt, snakeize } from '../mappers/legacy';

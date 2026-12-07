@@ -1,3 +1,7 @@
+/**
+ * The mock's account port: the signed-in shopper's overview, subscriptions,
+ * invoices, restock suggestions and billing, derived from mock state.
+ */
 import { store } from '../catalog-data';
 import type { AccountOverview, Invoice, NextDelivery } from '../../../domain';
 import type { AccountPort } from '../../../ports/account';

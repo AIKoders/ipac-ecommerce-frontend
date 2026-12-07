@@ -1,3 +1,7 @@
+/**
+ * The mock's cart port: lines live in mock state and are priced through the context,
+ * so the UI never computes a total.
+ */
 import { ApiError } from '../../../domain';
 import type { CartPort } from '../../../ports/cart';
 import { lineKey, type MockContext } from '../context';

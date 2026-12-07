@@ -1,3 +1,7 @@
+/**
+ * The Kart adapter's checkout port: the options Kart offers at checkout,
+ * mapped into the domain model.
+ */
 import type { CheckoutPort } from '../../../ports/checkout';
 import type { CheckoutOptions } from '../../../domain';
 import { adapt } from '../mappers/legacy';

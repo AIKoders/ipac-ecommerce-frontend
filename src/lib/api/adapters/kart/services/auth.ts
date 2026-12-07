@@ -1,3 +1,7 @@
+/**
+ * The Kart adapter's auth port: the email-code sign-in against Kart, storing
+ * the tokens the transport sends with later requests.
+ */
 import type { AuthPort } from '../../../ports/auth';
 import { ApiError } from '../../../domain';
 import type { Session } from '../../../domain';

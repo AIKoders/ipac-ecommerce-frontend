@@ -1,3 +1,6 @@
+/**
+ * The Kart adapter's contact port: sends the contact form to Kart.
+ */
 import type { ContactPort } from '../../../ports/contact';
 import { snakeize } from '../mappers/legacy';
 import { ROUTES } from '../routes';

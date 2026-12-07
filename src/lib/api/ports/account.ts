@@ -1,3 +1,6 @@
+/**
+ * The account area's port: what the signed-in shopper can read and change.
+ */
 import type { AccountOverview, BillingProfile, Cart, Invoice, Order, OrderStatus, Subscription, SubscriptionPatch } from '../domain';
 
 export interface AccountPort {

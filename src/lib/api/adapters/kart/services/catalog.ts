@@ -1,3 +1,7 @@
+/**
+ * The Kart adapter's catalog port: products and categories over Kart's store
+ * routes, mapped into the domain model.
+ */
 import type { CatalogPort } from '../../../ports/catalog';
 import type { Category, Product, ProductQuery, ProductSummary } from '../../../domain';
 import { adapt } from '../mappers/legacy';

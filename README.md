@@ -80,25 +80,27 @@ const cart = await api.cart.addLines([{ variantId, quantity: 2 }]);
 
 | File | Role |
 |---|---|
-| `src/lib/api/types.ts` | The storefront's domain model |
-| `src/lib/api/contracts.ts` | `StorefrontApi`, the port: catalog, content, cart, checkout, auth, account, forms |
-| `src/lib/api/mock/` | A backend in the browser: fixtures plus `localStorage`, with the business rules a backend owns (volume tiers, recurring discount, shipping, tax) |
-| `src/lib/api/http/` | The adapter for Kart: `X-Kart-Key`, `Accept-Language`, problem+json errors, cursor lists, idempotency keys |
-| `src/lib/api/index.ts` | `getApi()`, which picks the adapter from `PUBLIC_API_MODE` |
+| `src/lib/api/domain/` | The storefront's domain model, one file per area |
+| `src/lib/api/ports/` | One port per area (catalog, content, cart, checkout, orders, auth, account, contact, newsletter, store); `StorefrontApi` is their union |
+| `src/lib/api/adapters/mock/` | A backend in the browser: fixtures plus `localStorage`, with the business rules a backend owns (volume tiers, recurring discount, shipping, tax) |
+| `src/lib/api/adapters/kart/` | The adapter for Kart: `X-Kart-Key`, `Accept-Language`, problem+json errors, cursor lists, idempotency keys |
+| `src/lib/api/composition/` | Picks the adapter from `PUBLIC_API_MODE` |
+| `src/lib/api/index.ts` | `getApi()`, the only public door |
+| `src/lib/api/server.ts` | The server-only door, used only by `src/pages/api/**` and `src/middleware.ts` |
 
 Pages, islands and stores never import an adapter or a fixture, and never compute a total: they render what the API returns.
 
 ### Moving from the mock to Kart
 
 1. Set `PUBLIC_API_MODE=http`, `PUBLIC_API_URL` (the store surface, `…/store/v1`) and `PUBLIC_KART_KEY` (`pk_…`) in Koda for the environment.
-2. Kart has not published its store routes yet. When it does, check the `ROUTES` table and the `adapt` mappers at the top of `src/lib/api/http/index.ts` against its OpenAPI: they are the only code that knows the wire format.
+2. Kart has not published its store routes yet. When it does, check `src/lib/api/adapters/kart/routes.ts` and the `mappers` against its OpenAPI: they are the only code that knows the wire format.
 3. Deploy. The mock and its fixtures are left out of the bundle automatically.
 
 Catalog pages are prerendered, so with a live backend a catalog change needs a new build; switching those routes to ISR is a one-line change in `astro.config.ts` (`adapter: vercel({ isr: … })`).
 
 ### Editing the mock catalog
 
-Fixtures are in `src/lib/api/mock/fixtures/*.json`, with text as `{ "en": …, "es": … }`. Store-level settings (free-delivery threshold, tax rate, shipping rates, contact details, social links) are in `store.json`. Contact fields left as `null` are hidden on the site.
+Fixtures are in `src/lib/api/adapters/mock/fixtures/*.json`, with text as `{ "en": …, "es": … }`. Store-level settings (free-delivery threshold, tax rate, shipping rates, contact details, social links) are in `store.json`. Contact fields left as `null` are hidden on the site.
 
 ## Environment variables
 

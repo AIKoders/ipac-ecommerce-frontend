@@ -1,3 +1,7 @@
+/**
+ * The Kart adapter's cart port: reads and changes the cart over Kart's store
+ * routes; Kart prices it, the adapter only maps the result.
+ */
 import type { CartPort } from '../../../ports/cart';
 import type { Cart } from '../../../domain';
 import { adapt, snakeize } from '../mappers/legacy';

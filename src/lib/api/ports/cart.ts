@@ -1,3 +1,6 @@
+/**
+ * The cart port: the shopper's lines and fulfillment method, priced by the backend.
+ */
 import type { AddLineInput, Cart, FulfillmentMethod } from '../domain';
 
 export interface CartPort {

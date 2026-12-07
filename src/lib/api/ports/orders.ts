@@ -1,3 +1,6 @@
+/**
+ * The orders port: placing an order and reading one back by its number.
+ */
 import type { Order, PlaceOrderInput } from '../domain';
 
 export interface OrdersPort {

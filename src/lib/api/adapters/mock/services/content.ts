@@ -1,3 +1,6 @@
+/**
+ * The mock's content port: serves posts and FAQs from the fixtures.
+ */
 import type { ContentPort } from '../../../ports/content';
 import type { MockContext } from '../context';
 

@@ -1,3 +1,7 @@
+/**
+ * The mock's checkout port: the delivery and shipping options a backend would offer,
+ * worked out from the fulfillment rules.
+ */
 import { nextBusinessDay } from '@/lib/format';
 import type { FulfillmentMethod, ShippingOption } from '../../../domain';
 import type { CheckoutPort } from '../../../ports/checkout';

@@ -1,3 +1,6 @@
+/**
+ * The Kart adapter's store port: channel-level settings from Kart.
+ */
 import type { StorePort } from '../../../ports/store';
 import type { StoreSettings } from '../../../domain';
 import { adapt } from '../mappers/legacy';

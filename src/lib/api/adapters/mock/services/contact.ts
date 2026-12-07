@@ -1,3 +1,7 @@
+/**
+ * The mock's contact port: accepts the contact form and validates it
+ * the way a backend would.
+ */
 import { ApiError } from '../../../domain';
 import type { ContactPort } from '../../../ports/contact';
 import { EMAIL } from '../context';

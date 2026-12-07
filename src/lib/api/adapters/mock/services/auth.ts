@@ -1,3 +1,7 @@
+/**
+ * The mock's auth port: an email-code sign-in that accepts any 6-digit code and
+ * keeps the session in mock state, so the account area works without a backend.
+ */
 import { ApiError } from '../../../domain';
 import type { AuthPort } from '../../../ports/auth';
 import { EMAIL, type MockContext } from '../context';

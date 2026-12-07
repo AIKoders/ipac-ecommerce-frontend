@@ -1,3 +1,7 @@
+/**
+ * The mock's catalog port: reads products and categories from the fixtures,
+ * with the simulated latency a network would add.
+ */
 import type { CatalogPort } from '../../../ports/catalog';
 import type { MockContext } from '../context';
 import { LATENCY, wait } from '../latency';

@@ -1,3 +1,7 @@
+/**
+ * The mock's newsletter port: accepts a subscription and validates the address
+ * the way a backend would.
+ */
 import { ApiError } from '../../../domain';
 import type { NewsletterPort } from '../../../ports/newsletter';
 import { EMAIL } from '../context';

@@ -1,3 +1,7 @@
+/**
+ * The mock's orders port: turns the cart into a placed order kept in mock
+ * state, with the fulfillment dates a backend would set.
+ */
 import { addDays, nextBusinessDay } from '@/lib/format';
 import { ApiError } from '../../../domain';
 import type { OrdersPort } from '../../../ports/orders';

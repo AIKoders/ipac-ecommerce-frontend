@@ -1,3 +1,7 @@
+/**
+ * The Kart adapter's account port: the shopper's overview, subscriptions and
+ * invoices over Kart's store routes, mapped into the domain model.
+ */
 import type { AccountPort } from '../../../ports/account';
 import type { AccountOverview, BillingProfile, Cart, Invoice, Order, Subscription } from '../../../domain';
 import { adapt, snakeize } from '../mappers/legacy';

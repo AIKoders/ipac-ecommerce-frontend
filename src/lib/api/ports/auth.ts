@@ -1,3 +1,6 @@
+/**
+ * The sign-in port: request a code, verify it, read or end the session.
+ */
 import type { Session } from '../domain';
 
 export interface AuthPort {
