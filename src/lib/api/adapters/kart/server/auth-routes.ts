@@ -75,14 +75,15 @@ const invalid = (errors: { field: string; code: string }[]): Response => problem
 export function createAuthRoutes(deps: AuthRoutesDeps) {
   const cookieEnv: CookieEnv = { dev: deps.dev, now: deps.now };
 
-  const kartFor = (request: Request, locale: Locale, cartToken: string | null) =>
+  // The id is minted here, never taken from the incoming request: a caller must not choose what lands in Kart's logs.
+  const kartFor = (locale: Locale, cartToken: string | null) =>
     createKartClient({
       baseUrl: deps.baseUrl,
       key: deps.key,
       locale,
       fetch: deps.fetch,
       cartToken: () => cartToken,
-      requestId: request.headers.get('X-Request-Id') ?? undefined,
+      requestId: crypto.randomUUID(),
     });
 
   return {
@@ -98,7 +99,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
 
       const locale = isLocale(body?.locale) ? body.locale : defaultLocale;
       try {
-        const wire = await kartFor(request, locale, readGuestCart(cookies, cookieEnv)).request<KartSignedIn>(ROUTES.authVerifyCode, {
+        const wire = await kartFor(locale, readGuestCart(cookies, cookieEnv)).request<KartSignedIn>(ROUTES.authVerifyCode, {
           method: 'POST',
           body: { email, code } satisfies KartVerifyBody,
         });
@@ -129,7 +130,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         return problemResponse(401, { code: 'not_signed_in' });
       }
       try {
-        const wire = await kartFor(request, defaultLocale, null).request<KartTokenPair>(ROUTES.authRefresh, {
+        const wire = await kartFor(defaultLocale, null).request<KartTokenPair>(ROUTES.authRefresh, {
           method: 'POST',
           body: { refresh_token: refreshToken } satisfies KartRefreshBody,
         });
@@ -149,7 +150,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
       const refreshToken = readRefreshToken(cookies, cookieEnv);
       if (refreshToken) {
         try {
-          await kartFor(request, defaultLocale, null).request<void>(ROUTES.authSignOut, { method: 'POST', body: { refresh_token: refreshToken } satisfies KartRefreshBody });
+          await kartFor(defaultLocale, null).request<void>(ROUTES.authSignOut, { method: 'POST', body: { refresh_token: refreshToken } satisfies KartRefreshBody });
         } catch (error) {
           // Best effort: the shopper is signed out here whatever Kart says.
           if (!(error instanceof ApiError)) throw error;
