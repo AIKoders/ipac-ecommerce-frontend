@@ -1,6 +1,7 @@
 import { intlLocale, type Locale } from '@/i18n';
 import { ApiError } from '../../../domain';
-import { toApiError, type Problem } from './errors';
+import { toApiError, unavailableError, type Problem } from './errors';
+import type { RefreshResult } from './session';
 
 /**
  * The transport for Kart's store surface (`/store/v1`), following its
@@ -42,8 +43,8 @@ export interface KartClient {
  */
 export interface AuthHooks {
   accessToken(): Promise<string | null>;
-  /** Renews the token after a 401; null when the sign-in is over. */
-  refresh?(): Promise<string | null>;
+  /** Renews the token after a 401: a new one, "signed out" (the only case that ends the session), or "unavailable" (try later, keep the session). */
+  refresh?(): Promise<RefreshResult>;
   onSignedOut?(): void;
 }
 
@@ -144,12 +145,14 @@ export function createKartClient(config: KartClientConfig): KartClient {
       } catch (error) {
         if (!access || !config.auth?.refresh || !isTokenRejection(error)) throw error;
         const renewed = await config.auth.refresh();
-        if (!renewed) {
+        if (renewed.kind === 'signedOut') {
           config.auth.onSignedOut?.();
           throw error;
         }
+        // An outage while renewing says nothing about the sign-in: keep it and report the outage.
+        if (renewed.kind === 'unavailable') throw unavailableError(renewed.retryAfter);
         try {
-          return await send<T>(path, options, renewed);
+          return await send<T>(path, options, renewed.token);
         } catch (second) {
           if (isTokenRejection(second)) config.auth.onSignedOut?.();
           throw second;

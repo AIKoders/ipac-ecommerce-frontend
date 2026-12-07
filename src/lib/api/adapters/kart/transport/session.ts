@@ -12,12 +12,23 @@
  * - `keepalive` so a refresh survives the page unloading;
  * - a non-secret `ipac_signed_in` cookie as a hint: no hint, no refresh call.
  *
+ * A refresh ends in one of three ways (`RefreshResult`). Only a 401 from the
+ * route means the sign-in is over; a 5xx, a 429, a stall or a network failure
+ * is `unavailable`: the hint stays, no tab is told to sign out, and the caller
+ * gets an `unavailable` ApiError to retry later.
+ *
  * Tabs tell each other about new tokens and sign-outs on a BroadcastChannel.
  * Wiring that into the stores (`boot.ts`) is a later phase.
  */
 
+import { parseRetryAfter, unavailableError } from './errors';
+
+export type RefreshResult = { kind: 'token'; token: string } | { kind: 'signedOut' } | { kind: 'unavailable'; retryAfter: number | null };
+
 /** A token is renewed this long before it expires, so a request never leaves with one about to die. */
 const SKEW_MS = 30_000;
+/** A stalled refresh is an outage, not a reason to hold every request forever. */
+const REFRESH_TIMEOUT_MS = 15_000;
 const HINT = /(?:^|;\s*)ipac_signed_in=1(?:;|$)/;
 
 interface Token {
@@ -45,10 +56,10 @@ export interface SessionDeps {
 }
 
 export interface Session {
-  /** The live access token, refreshing when needed; null when signed out. */
+  /** The live access token, refreshing when needed; null when signed out. Throws an `unavailable` ApiError when the refresh could not be done. */
   accessToken(): Promise<string | null>;
   /** Drops the cached token and gets a new one (after a 401). Same single flight. */
-  forceRefresh(): Promise<string | null>;
+  forceRefresh(): Promise<RefreshResult>;
   /** Stores a token the server just issued (sign-in). */
   setToken(value: string, expiresInSeconds: number): void;
   /** Forgets the token and tells the other tabs. */
@@ -80,7 +91,7 @@ export function createSession(deps: SessionDeps = {}): Session {
   const channel = deps.channel === undefined ? defaultChannel() : deps.channel;
 
   let token: Token | null = null;
-  let inFlight: Promise<string | null> | null = null;
+  let inFlight: Promise<RefreshResult> | null = null;
 
   const fresh = (candidate: Token | null): candidate is Token => candidate !== null && candidate.exp - SKEW_MS > now();
 
@@ -90,7 +101,9 @@ export function createSession(deps: SessionDeps = {}): Session {
     if (message?.type === 'signed-out') token = null;
   });
 
-  async function callRefresh(): Promise<string | null> {
+  const unavailable = (retryAfter: number | null = null): RefreshResult => ({ kind: 'unavailable', retryAfter });
+
+  async function callRefresh(): Promise<RefreshResult> {
     let response: Response;
     try {
       response = await doFetch('/api/auth/refresh', {
@@ -99,30 +112,32 @@ export function createSession(deps: SessionDeps = {}): Session {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
+        signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
       });
     } catch {
-      return null;
+      return unavailable();
     }
     if (!response.ok) {
-      // Only a 401 says the sign-in is over; a 5xx or a stall leaves it for the next try.
+      // Only a 401 says the sign-in is over; a 5xx, a 429 or anything else leaves it for the next try.
       if (response.status === 401) {
         token = null;
         channel?.postMessage({ type: 'signed-out' });
+        return { kind: 'signedOut' };
       }
-      return null;
+      return unavailable(parseRetryAfter(response.headers));
     }
     const body = (await response.json().catch(() => null)) as { accessToken?: string; expiresIn?: number } | null;
-    if (!body?.accessToken || typeof body.expiresIn !== 'number') return null;
+    if (!body?.accessToken || typeof body.expiresIn !== 'number') return unavailable();
     token = { value: body.accessToken, exp: now() + body.expiresIn * 1000 };
     channel?.postMessage({ type: 'token', token });
-    return token.value;
+    return { kind: 'token', token: token.value };
   }
 
-  const refresh = (): Promise<string | null> => {
+  const refresh = (): Promise<RefreshResult> => {
     inFlight ??= (async () => {
-      const run = async () => {
+      const run = async (): Promise<RefreshResult> => {
         // Another tab may have refreshed while this one waited for the lock.
-        if (fresh(token)) return token.value;
+        if (fresh(token)) return { kind: 'token', token: token.value };
         return callRefresh();
       };
       return locks ? locks.request('ipac-auth-refresh', run) : run();
@@ -133,10 +148,13 @@ export function createSession(deps: SessionDeps = {}): Session {
   };
 
   return {
-    accessToken() {
-      if (!hasHint()) return Promise.resolve(null);
-      if (fresh(token)) return Promise.resolve(token.value);
-      return refresh();
+    async accessToken() {
+      if (!hasHint()) return null;
+      if (fresh(token)) return token.value;
+      const result = await refresh();
+      if (result.kind === 'token') return result.token;
+      if (result.kind === 'signedOut') return null;
+      throw unavailableError(result.retryAfter);
     },
     forceRefresh() {
       token = null;

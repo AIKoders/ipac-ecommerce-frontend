@@ -49,7 +49,7 @@ function codeFromReason(reason: string, status: number): string {
   return status >= 500 ? 'internal_error' : reason;
 }
 
-function parseRetryAfter(headers: Headers): number | null {
+export function parseRetryAfter(headers: Headers): number | null {
   const raw = headers.get('Retry-After');
   if (!raw) return null;
   const seconds = Number(raw);
@@ -73,3 +73,7 @@ export function toApiError(status: number, problem: Problem | null, headers: Hea
     retryAfter: parseRetryAfter(headers),
   });
 }
+
+/** The session could not be renewed because of an outage, not because the sign-in ended. */
+export const unavailableError = (retryAfter: number | null): ApiError =>
+  new ApiError({ code: 'unavailable', status: 503, message: 'The session could not be renewed right now.', reason: 'refresh_unavailable', retryAfter });
