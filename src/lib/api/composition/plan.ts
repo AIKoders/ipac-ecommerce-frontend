@@ -14,12 +14,10 @@ import type { StorefrontApi } from '../ports/storefront';
  */
 
 /**
- * Groups of ports that are switched to Kart together. `account` still owns
- * `reorder` (it writes a cart) and `listOrders` / subscriptions (they read
- * orders), so today it cannot go to Kart on its own. Phase 1 splits the
- * account port first (reorder to `cart.addLines` on the shop side, order
- * history and subscriptions to the orders port) and only then may `account`
- * enter KART_READY by itself; that split is a phase 1 prerequisite.
+ * Groups of ports that are switched to Kart together. The account port is
+ * split: order history and subscriptions are on the orders port and reorder is
+ * `cart.addLines`, so `account` can enter KART_READY by itself once its Kart
+ * leg is recorded.
  */
 export const GROUPS = ['store', 'account', 'shop', 'orders', 'content', 'forms'] as const;
 export type Group = (typeof GROUPS)[number];
