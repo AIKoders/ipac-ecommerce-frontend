@@ -17,10 +17,15 @@
  * is `unavailable`: the hint stays, no tab is told to sign out, and the caller
  * gets an `unavailable` ApiError to retry later.
  *
- * Tabs tell each other about new tokens and sign-outs on a BroadcastChannel.
- * Wiring that into the stores (`boot.ts`) is a later phase.
+ * The customer travels with the token: the refresh route answers both (KART-340
+ * and the customer cookie, D4), so building the session never needs `GET /me`.
+ * A refresh answer without the customer is `unavailable`, never a half session.
+ *
+ * Tabs tell each other about new tokens and sign-outs on a BroadcastChannel;
+ * `subscribe` is how the stores hear about it (`boot.ts`).
  */
 
+import type { Customer } from '../../../domain';
 import { parseRetryAfter, unavailableError } from './errors';
 
 export type RefreshResult = { kind: 'token'; token: string } | { kind: 'signedOut' } | { kind: 'unavailable'; retryAfter: number | null };
@@ -28,12 +33,14 @@ export type RefreshResult = { kind: 'token'; token: string } | { kind: 'signedOu
 /** A token is renewed this long before it expires, so a request never leaves with one about to die. */
 const SKEW_MS = 30_000;
 /** A stalled refresh is an outage, not a reason to hold every request forever. */
-const REFRESH_TIMEOUT_MS = 15_000;
+/** Above the route's own 20 s wait for Kart, so the server's clean 503 arrives before the browser gives up (D5). */
+export const REFRESH_TIMEOUT_MS = 30_000;
 const HINT = /(?:^|;\s*)ipac_signed_in=1(?:;|$)/;
 
 interface Token {
   value: string;
   exp: number;
+  customer: Customer;
 }
 
 export interface SessionChannel {
@@ -60,8 +67,12 @@ export interface Session {
   accessToken(): Promise<string | null>;
   /** Gets a token other than `refused`, the one a 401 just rejected, rotating on the server if need be. */
   forceRefresh(refused: string): Promise<RefreshResult>;
-  /** Stores a token the server just issued (sign-in). */
-  setToken(value: string, expiresInSeconds: number): void;
+  /** The customer that came with the live token; null when signed out or nothing was loaded yet. */
+  customer(): Customer | null;
+  /** Stores a token the server just issued (sign-in), with its customer. */
+  setToken(value: string, expiresInSeconds: number, customer: Customer): void;
+  /** Hears sign-ins, changed customers and sign-outs, here and in other tabs: the customer, or null when signed out. Returns the unsubscribe. */
+  subscribe(listener: (customer: Customer | null) => void): () => void;
   /** Forgets the token and tells the other tabs. */
   clear(): void;
   /** Whether the hint cookie says there is a session to restore. */
@@ -80,8 +91,11 @@ function defaultChannel(): SessionChannel | null {
   return typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('ipac-auth') : null;
 }
 
+const isCustomer = (value: unknown): value is Customer =>
+  typeof value === 'object' && value !== null && typeof (value as Customer).id === 'string' && typeof (value as Customer).email === 'string' && typeof (value as Customer).firstName === 'string';
+
 const isToken = (value: unknown): value is Token =>
-  typeof value === 'object' && value !== null && typeof (value as Token).value === 'string' && typeof (value as Token).exp === 'number';
+  typeof value === 'object' && value !== null && typeof (value as Token).value === 'string' && typeof (value as Token).exp === 'number' && isCustomer((value as Token).customer);
 
 export function createSession(deps: SessionDeps = {}): Session {
   const doFetch = deps.fetch ?? ((input, init) => globalThis.fetch(input, init));
@@ -95,10 +109,28 @@ export function createSession(deps: SessionDeps = {}): Session {
 
   const fresh = (candidate: Token | null): candidate is Token => candidate !== null && candidate.exp - SKEW_MS > now();
 
+  const listeners = new Set<(customer: Customer | null) => void>();
+  const notify = (customer: Customer | null): void => {
+    for (const listener of listeners) {
+      // One broken listener must not keep the others from hearing a sign-out.
+      try {
+        listener(customer);
+      } catch {
+        /* ignored */
+      }
+    }
+  };
+
   channel?.addEventListener('message', (event) => {
     const message = event.data as { type?: string; token?: unknown } | null;
-    if (message?.type === 'token' && isToken(message.token)) token = message.token;
-    if (message?.type === 'signed-out') token = null;
+    if (message?.type === 'token' && isToken(message.token)) {
+      token = message.token;
+      notify(token.customer);
+    }
+    if (message?.type === 'signed-out') {
+      token = null;
+      notify(null);
+    }
   });
 
   const unavailable = (retryAfter: number | null = null): RefreshResult => ({ kind: 'unavailable', retryAfter });
@@ -122,14 +154,18 @@ export function createSession(deps: SessionDeps = {}): Session {
       if (response.status === 401) {
         token = null;
         channel?.postMessage({ type: 'signed-out' });
+        notify(null);
         return { kind: 'signedOut' };
       }
       return unavailable(parseRetryAfter(response.headers));
     }
-    const body = (await response.json().catch(() => null)) as { accessToken?: string; expiresIn?: number } | null;
-    if (!body?.accessToken || typeof body.expiresIn !== 'number') return unavailable();
-    token = { value: body.accessToken, exp: now() + body.expiresIn * 1000 };
+    const body = (await response.json().catch(() => null)) as { accessToken?: string; expiresIn?: number; customer?: unknown } | null;
+    if (!body?.accessToken || typeof body.expiresIn !== 'number' || !isCustomer(body.customer)) return unavailable();
+    const previous = token?.customer;
+    token = { value: body.accessToken, exp: now() + body.expiresIn * 1000, customer: body.customer };
     channel?.postMessage({ type: 'token', token });
+    // A rotation every few minutes is not news; a new or changed customer is.
+    if (!previous || JSON.stringify(previous) !== JSON.stringify(token.customer)) notify(token.customer);
     return { kind: 'token', token: token.value };
   }
 
@@ -172,13 +208,20 @@ export function createSession(deps: SessionDeps = {}): Session {
       // The server may be holding the very token that was just refused: ask it to rotate.
       return refresh(refused);
     },
-    setToken(value, expiresInSeconds) {
-      token = { value, exp: now() + expiresInSeconds * 1000 };
+    customer: () => token?.customer ?? null,
+    setToken(value, expiresInSeconds, customer) {
+      token = { value, exp: now() + expiresInSeconds * 1000, customer };
       channel?.postMessage({ type: 'token', token });
+      notify(customer);
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
     },
     clear() {
       token = null;
       channel?.postMessage({ type: 'signed-out' });
+      notify(null);
     },
     signedIn: hasHint,
   };

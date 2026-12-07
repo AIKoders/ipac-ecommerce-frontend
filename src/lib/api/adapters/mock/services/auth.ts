@@ -33,4 +33,6 @@ export const authService = ({ seed, sampleCustomer }: MockContext): AuthPort => 
       state.customer = null;
     });
   },
+  // Other tabs reach the mock through the `storage` event, which boot.ts already listens to; there is nothing to subscribe to here.
+  watch: () => () => {},
 });

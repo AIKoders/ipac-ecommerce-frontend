@@ -7,7 +7,7 @@ import { common } from '@/i18n/ns/common';
 import { apiPlan, getApi, isApiError } from '@/lib/api';
 import { boot } from '@/stores/boot';
 import { loadCart } from '@/stores/cart';
-import { $session } from '@/stores/session';
+import { $session, isUnavailable } from '@/stores/session';
 import { withLoader } from '@/stores/ui';
 
 /**
@@ -48,7 +48,7 @@ export function SignIn({ locale }: { locale: Locale }) {
 
   // Someone who is already signed in has nothing to do here.
   useEffect(() => {
-    if (session && !signedInHere.current) window.location.replace(to('/account'));
+    if (session && !isUnavailable(session) && !signedInHere.current) window.location.replace(to('/account'));
   }, [session]);
 
   // Moving between the steps puts the cursor in the field that just appeared (not on first load).

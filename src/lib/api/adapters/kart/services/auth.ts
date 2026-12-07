@@ -7,11 +7,10 @@
  */
 import type { AuthPort } from '../../../ports/auth';
 import type { Customer } from '../../../domain';
-import { toCustomer } from '../mappers/auth';
 import { ROUTES } from '../routes';
 import type { KartContext } from '../context';
 import { postBff } from '../transport/bff';
-import type { KartEmailCodeBody, KartMe } from '../types/auth';
+import type { KartEmailCodeBody } from '../types/auth';
 
 interface Verified {
   accessToken: string;
@@ -23,8 +22,10 @@ export const authService = ({ kart, session, cartRef }: KartContext, locale: str
   async getSession() {
     // No hint cookie means nobody signed in here: skip the refresh round trip.
     if (!session.signedIn()) return null;
+    // The refresh answer carries the customer (cookie-cached on the server), so no GET /me: a page view costs Kart nothing.
     if (!(await session.accessToken())) return null;
-    return { customer: toCustomer(await kart.request<KartMe>(ROUTES.me)) };
+    const customer = session.customer();
+    return customer ? { customer } : null;
   },
   async requestCode(email) {
     const body: KartEmailCodeBody = { email, locale };
@@ -32,11 +33,12 @@ export const authService = ({ kart, session, cartRef }: KartContext, locale: str
   },
   async verifyCode(email, code) {
     const verified = await postBff<Verified>('/api/auth/verify', { email, code, locale }, doFetch);
-    session.setToken(verified.accessToken, verified.expiresIn);
+    session.setToken(verified.accessToken, verified.expiresIn, verified.customer);
     // KART-337: the guest cart was merged or adopted by the sign-in.
     cartRef.drop();
     return { customer: verified.customer };
   },
+  watch: (listener) => session.subscribe((customer) => listener(customer ? { customer } : null)),
   async signOut() {
     try {
       await postBff<void>('/api/auth/sign-out', {}, doFetch);

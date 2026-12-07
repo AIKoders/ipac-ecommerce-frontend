@@ -8,7 +8,7 @@ import { getApi, isApiError, type Cart, type CheckoutOptions, type FulfillmentMe
 import { formatMoney, formatWeekday } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart, loadCart, setFulfillment } from '@/stores/cart';
-import { $session, loadSession } from '@/stores/session';
+import { $session, isUnavailable, loadSession } from '@/stores/session';
 import { withLoader } from '@/stores/ui';
 import { Img, TotalsRows, useMounted } from './shared';
 
@@ -177,7 +177,7 @@ export function CheckoutPage({ locale }: { locale: Locale }) {
     try {
       const order = await withLoader(t('placing'), () => getApi(locale).orders.placeOrder(input));
       idempotencyKey.current = null;
-      setPlaced({ cart, session: session ?? null });
+      setPlaced({ cart, session: session && !isUnavailable(session) ? session : null });
       // The order exists whatever happens to these two; the confirmation page loads them again.
       await Promise.allSettled([loadCart(locale), loadSession(locale)]);
       window.location.assign(`${to('/checkout/confirmation')}?order=${encodeURIComponent(order.number)}`);

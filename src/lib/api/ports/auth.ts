@@ -9,4 +9,6 @@ export interface AuthPort {
   requestCode(email: string): Promise<void>;
   verifyCode(email: string, code: string): Promise<Session>;
   signOut(): Promise<void>;
+  /** Hears the session change somewhere else (another tab signing in or out). Returns the unsubscribe. */
+  watch(listener: (session: Session | null) => void): () => void;
 }
