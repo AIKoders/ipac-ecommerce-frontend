@@ -4,11 +4,12 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { auth } from '@/i18n/ns/auth';
 import { common } from '@/i18n/ns/common';
-import { apiPlan, getApi, isApiError } from '@/lib/api';
+import { apiPlan, getApi } from '@/lib/api';
 import { boot } from '@/stores/boot';
 import { loadCart } from '@/stores/cart';
 import { $session, isUnavailable } from '@/stores/session';
 import { withLoader } from '@/stores/ui';
+import { RESEND_SECONDS, resendDelay, signInError, type SignInStep } from './sign-in-errors';
 
 /**
  * The sign-in card. Shoppers have no passwords: the first step emails a
@@ -38,6 +39,8 @@ export function SignIn({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resent, setResent] = useState(false);
+  /** Seconds until a new code may be asked for. Only ever set from a browser handler, so the server render shows no counter. */
+  const [resendIn, setResendIn] = useState(0);
   /** The input of the step on screen. */
   const field = useRef<HTMLInputElement>(null);
   const changedStep = useRef(false);
@@ -51,6 +54,13 @@ export function SignIn({ locale }: { locale: Locale }) {
     if (session && !isUnavailable(session) && !signedInHere.current) window.location.replace(to('/account'));
   }, [session]);
 
+  const counting = resendIn > 0;
+  useEffect(() => {
+    if (!counting) return;
+    const timer = setInterval(() => setResendIn((left) => Math.max(0, left - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [counting]);
+
   // Moving between the steps puts the cursor in the field that just appeared (not on first load).
   useEffect(() => {
     if (changedStep.current) field.current?.focus();
@@ -63,6 +73,13 @@ export function SignIn({ locale }: { locale: Locale }) {
     field.current?.focus();
   }
 
+  /** Words a refusal in the page locale and, for a 429, holds back the next code for as long as Kart asks. */
+  function refuse(cause: unknown, step: SignInStep): string {
+    const { ns, key, retryAfter } = signInError(cause, step);
+    if (key === 'codeLocked' || key === 'tooManyAttempts') setResendIn(resendDelay(retryAfter));
+    return ns === 'auth' ? t(key as Parameters<typeof t>[0]) : tc(key as Parameters<typeof tc>[0]);
+  }
+
   async function requestCode(event: Event): Promise<void> {
     event.preventDefault();
     if (busy) return;
@@ -73,9 +90,10 @@ export function SignIn({ locale }: { locale: Locale }) {
       changedStep.current = true;
       setCode('');
       setResent(false);
+      setResendIn(RESEND_SECONDS);
       setStep('code');
     } catch (cause) {
-      fail(isApiError(cause) && cause.code === 'invalid' ? tc('invalidEmail') : tc('genericError'));
+      fail(refuse(cause, 'request'));
     } finally {
       setBusy(false);
     }
@@ -99,7 +117,7 @@ export function SignIn({ locale }: { locale: Locale }) {
       window.location.replace(nextPath() ?? to('/account'));
     } catch (cause) {
       setBusy(false);
-      fail(isApiError(cause) && cause.code === 'invalid' ? t('invalidCode') : tc('genericError'));
+      fail(refuse(cause, 'verify'));
     }
   }
 
@@ -111,8 +129,9 @@ export function SignIn({ locale }: { locale: Locale }) {
     try {
       await api.auth.requestCode(address);
       setResent(true);
-    } catch {
-      setError(tc('genericError'));
+      setResendIn(RESEND_SECONDS);
+    } catch (cause) {
+      setError(refuse(cause, 'request'));
     } finally {
       setBusy(false);
     }
@@ -167,8 +186,8 @@ export function SignIn({ locale }: { locale: Locale }) {
             <button class="lnk text-[14px]" type="button" onClick={changeEmail}>
               {t('changeEmail')}
             </button>
-            <button class="lnk text-[14px]" type="button" onClick={() => void resend()}>
-              {t('resend')}
+            <button class="lnk text-[14px] disabled:cursor-default disabled:no-underline disabled:opacity-60" type="button" disabled={counting} onClick={() => void resend()}>
+              {counting ? t('resendIn', { seconds: resendIn }) : t('resend')}
             </button>
           </div>
           {/* Always in the page so the confirmation is announced when its text arrives. */}

@@ -69,5 +69,7 @@
   "termsValue": "Card on file · Net 30 available",
   "timeToRestock": "Time to restock",
   "today": "Today",
+  "unavailableBody": "You are still signed in. Check your connection and try again.",
+  "unavailableTitle": "We could not load your account",
   "viewOrder": "View order"
 }

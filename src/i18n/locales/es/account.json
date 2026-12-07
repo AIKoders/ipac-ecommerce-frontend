@@ -69,5 +69,7 @@
   "termsValue": "Tarjeta registrada · Net 30 disponible",
   "timeToRestock": "Hora de resurtir",
   "today": "Hoy",
+  "unavailableBody": "Tu sesión sigue abierta. Revisa tu conexión e inténtalo de nuevo.",
+  "unavailableTitle": "No pudimos cargar tu cuenta",
   "viewOrder": "Ver pedido"
 }

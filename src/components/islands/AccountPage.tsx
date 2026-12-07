@@ -10,7 +10,7 @@ import { getApi, isApiError, type AccountOverview, type BillingProfile, type Inv
 import { formatMoney, formatShortDate } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart } from '@/stores/cart';
-import { $session, signOut } from '@/stores/session';
+import { $session, isUnavailable, loadSession, signOut } from '@/stores/session';
 import { Billing } from './account/Billing';
 import { Details } from './account/Details';
 import { isTab, type AccountActions, type Tab } from './account/model';
@@ -64,6 +64,8 @@ export function AccountPage({ locale, intervals }: Props) {
   /** Id of the order or schedule a change is in flight for. */
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  /** The retry panel's button is waiting for Kart. */
+  const [retrying, setRetrying] = useState(false);
 
   const working = useRef(false);
   const leaving = useRef(false);
@@ -203,6 +205,30 @@ export function AccountPage({ locale, intervals }: Props) {
       leaving.current = false;
       setFailed(true);
     }
+  }
+
+  async function retrySession(): Promise<void> {
+    setRetrying(true);
+    // Another outage lands back in the store as the same panel; only a real failure is dropped here.
+    await loadSession(locale).catch(() => {});
+    setRetrying(false);
+  }
+
+  // Kart could not be reached: the shopper is still signed in, so nothing redirects and nothing signs out.
+  if (tab !== null && isUnavailable(session)) {
+    return (
+      <main id="main" class="page">
+        <div class="wrap">
+          <div class="empty">
+            <h1 class="hd text-[26px]">{t('unavailableTitle')}</h1>
+            <span class="mut">{t('unavailableBody')}</span>
+            <button class="btn" type="button" disabled={retrying} onClick={() => void retrySession()}>
+              {tc('tryAgain')}
+            </button>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   if (tab === null || !customer) {
