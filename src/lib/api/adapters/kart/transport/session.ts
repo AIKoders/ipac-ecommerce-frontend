@@ -103,7 +103,7 @@ export function createSession(deps: SessionDeps = {}): Session {
 
   const unavailable = (retryAfter: number | null = null): RefreshResult => ({ kind: 'unavailable', retryAfter });
 
-  async function callRefresh(): Promise<RefreshResult> {
+  async function callRefresh(force: boolean): Promise<RefreshResult> {
     let response: Response;
     try {
       response = await doFetch('/api/auth/refresh', {
@@ -111,7 +111,7 @@ export function createSession(deps: SessionDeps = {}): Session {
         keepalive: true,
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: '{}',
+        body: JSON.stringify({ force }),
         signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
       });
     } catch {
@@ -133,12 +133,12 @@ export function createSession(deps: SessionDeps = {}): Session {
     return { kind: 'token', token: token.value };
   }
 
-  const refresh = (): Promise<RefreshResult> => {
+  const refresh = (force = false): Promise<RefreshResult> => {
     inFlight ??= (async () => {
       const run = async (): Promise<RefreshResult> => {
         // Another tab may have refreshed while this one waited for the lock.
         if (fresh(token)) return { kind: 'token', token: token.value };
-        return callRefresh();
+        return callRefresh(force);
       };
       return locks ? locks.request('ipac-auth-refresh', run) : run();
     })().finally(() => {
@@ -158,7 +158,8 @@ export function createSession(deps: SessionDeps = {}): Session {
     },
     forceRefresh() {
       token = null;
-      return refresh();
+      // The server may be holding the very token that was just refused: ask it to rotate.
+      return refresh(true);
     },
     setToken(value, expiresInSeconds) {
       token = { value, exp: now() + expiresInSeconds * 1000 };

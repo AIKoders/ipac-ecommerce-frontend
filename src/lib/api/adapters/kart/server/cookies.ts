@@ -4,6 +4,10 @@
  *
  * - refresh token: HttpOnly, Secure, SameSite=Strict, scoped to `/api/auth`, so
  *   the browser sends it to the refresh routes and nowhere else;
+ * - access token: the same attributes, a few seconds shorter than the token
+ *   itself. It exists only so a page load inside the token's life does not
+ *   rotate the single-use refresh token (Kart has no grace window, so two
+ *   quick navigations or tabs would burn it); the value is `<expiresAtMs>:<token>`;
  * - hint: a non-secret `ipac_signed_in=1` the page can read, so a visitor who
  *   never signed in costs no refresh call;
  * - guest cart token: HttpOnly, scoped to `/api`. Phase 0 only reads and clears
@@ -38,12 +42,15 @@ export interface CookieEnv {
 const GUEST_CART_MAX_AGE = 30 * 24 * 60 * 60;
 const AUTH_PATH = '/api/auth';
 const CART_PATH = '/api';
+/** The access cookie dies this long before the token does, so a page never receives one about to expire. */
+const ACCESS_MARGIN_SECONDS = 30;
 
 const isDev = (env: CookieEnv): boolean => env.dev ?? Boolean(import.meta.env.DEV);
 
 export function cookieNames(dev: boolean) {
   return {
     refresh: dev ? 'ipac_rt' : '__Secure-ipac_rt',
+    access: dev ? 'ipac_at' : '__Secure-ipac_at',
     hint: 'ipac_signed_in',
     guestCart: dev ? 'ipac_ct' : '__Secure-ipac_ct',
   };
@@ -60,12 +67,42 @@ export function setSession(jar: CookieJar, tokens: { refreshToken: string; refre
   jar.set(names.hint, '1', { httpOnly: false, secure: !dev, sameSite: 'lax', path: '/', maxAge });
 }
 
+/** Keeps the access token for the rest of its life minus the margin; a token too short-lived to cache is not stored. */
+export function setAccessToken(jar: CookieJar, token: string, expiresInSeconds: number, env: CookieEnv = {}): void {
+  const dev = isDev(env);
+  const name = cookieNames(dev).access;
+  const maxAge = Math.floor(expiresInSeconds) - ACCESS_MARGIN_SECONDS;
+  if (maxAge < 1) {
+    clearAccessToken(jar, env);
+    return;
+  }
+  const expiresAt = (env.now ?? Date.now)() + Math.floor(expiresInSeconds) * 1000;
+  jar.set(name, `${expiresAt}:${token}`, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH, maxAge });
+}
+
+/** The cached access token and its seconds left, or null when absent, malformed or inside the margin. */
+export function readAccessToken(jar: CookieJar, env: CookieEnv = {}): { token: string; expiresIn: number } | null {
+  const raw = jar.get(cookieNames(isDev(env)).access)?.value;
+  const split = raw?.indexOf(':') ?? -1;
+  if (!raw || split < 1) return null;
+  const expiresIn = Math.floor((Number(raw.slice(0, split)) - (env.now ?? Date.now)()) / 1000);
+  const token = raw.slice(split + 1);
+  return token && expiresIn > ACCESS_MARGIN_SECONDS ? { token, expiresIn } : null;
+}
+
+/** Drops the cached access token so the next refresh goes to Kart (the one it holds was refused). */
+export function clearAccessToken(jar: CookieJar, env: CookieEnv = {}): void {
+  const dev = isDev(env);
+  jar.delete(cookieNames(dev).access, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH });
+}
+
 export const readRefreshToken = (jar: CookieJar, env: CookieEnv = {}): string | null => jar.get(cookieNames(isDev(env)).refresh)?.value || null;
 
 export function clearAuthCookies(jar: CookieJar, env: CookieEnv = {}): void {
   const names = cookieNames(isDev(env));
   const dev = isDev(env);
   jar.delete(names.refresh, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH });
+  clearAccessToken(jar, env);
   jar.delete(names.hint, { httpOnly: false, secure: !dev, sameSite: 'lax', path: '/' });
 }
 

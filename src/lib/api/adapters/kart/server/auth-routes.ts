@@ -7,7 +7,11 @@
  * - verify: trades the emailed code for tokens server-side (forwarding the
  *   guest cart token so Kart merges that cart), sets the cookies, answers with
  *   the access token and the customer;
- * - refresh: swaps the cookie's refresh token for the next pair;
+ * - refresh: hands back the access token cached in its own cookie while that
+ *   is still live (no call to Kart, so no rotation: two quick navigations or
+ *   tabs would otherwise burn the single-use refresh token); otherwise swaps
+ *   the cookie's refresh token for the next pair. `{ force: true }` skips the
+ *   cache, for a client whose token Kart just refused;
  * - sign-out: best effort at Kart, always clears the cookies.
  *
  * A failure from Kart is passed on as its own problem+json (status, code,
@@ -21,7 +25,7 @@ import { toSignedIn, toTokenPair } from '../mappers/auth';
 import { ROUTES } from '../routes';
 import { createKartClient } from '../transport/client';
 import type { KartSignedIn, KartTokenPair, KartVerifyBody, KartRefreshBody } from '../types/auth';
-import { clearAuthCookies, clearGuestCart, readGuestCart, readRefreshToken, setSession, type CookieEnv, type CookieJar } from './cookies';
+import { clearAccessToken, clearAuthCookies, clearGuestCart, readAccessToken, readGuestCart, readRefreshToken, setAccessToken, setSession, type CookieEnv, type CookieJar } from './cookies';
 
 export interface AuthRoutesDeps {
   baseUrl: string;
@@ -98,6 +102,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         });
         const signedIn = toSignedIn(wire);
         setSession(cookies, signedIn, cookieEnv);
+        setAccessToken(cookies, signedIn.accessToken, signedIn.expiresIn, cookieEnv);
         // Kart merged or adopted the guest cart on sign-in; its token is spent.
         clearGuestCart(cookies, cookieEnv);
         return jsonResponse({ accessToken: signedIn.accessToken, expiresIn: signedIn.expiresIn, customer: signedIn.customer });
@@ -108,6 +113,13 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
     },
 
     async refresh({ request, cookies }: RouteContext): Promise<Response> {
+      const force = (await readBody(request))?.force === true;
+      if (force) {
+        clearAccessToken(cookies, cookieEnv);
+      } else {
+        const cached = readAccessToken(cookies, cookieEnv);
+        if (cached) return jsonResponse({ accessToken: cached.token, expiresIn: cached.expiresIn });
+      }
       const refreshToken = readRefreshToken(cookies, cookieEnv);
       if (!refreshToken) {
         // Nothing to refresh: say so without bothering Kart, and drop a stale hint.
@@ -121,6 +133,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         });
         const pair = toTokenPair(wire);
         setSession(cookies, pair, cookieEnv);
+        setAccessToken(cookies, pair.accessToken, pair.expiresIn, cookieEnv);
         return jsonResponse({ accessToken: pair.accessToken, expiresIn: pair.expiresIn });
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
