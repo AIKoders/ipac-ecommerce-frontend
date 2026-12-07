@@ -2,7 +2,7 @@ import { useStore } from '@nanostores/preact';
 import { Icon, Star } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
-import type { ProductSummary } from '@/lib/api/types';
+import type { ProductSummary } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { $cart, addToCart, oneTimeLine, setQuantity } from '@/stores/cart';
 import { Img, Stepper } from './shared';

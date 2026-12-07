@@ -1,4 +1,4 @@
-import type { Order, Subscription, SubscriptionStatus } from '@/lib/api/types';
+import type { Order, Subscription, SubscriptionStatus } from '@/lib/api';
 
 /** The dashboard's sections, by the name they have in `?tab=`. */
 export const TABS = ['overview', 'orders', 'recurring', 'billing', 'details'] as const;

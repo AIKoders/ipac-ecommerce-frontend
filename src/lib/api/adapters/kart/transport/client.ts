@@ -1,6 +1,6 @@
 import { env } from '@/config/env';
 import { intlLocale, type Locale } from '@/i18n';
-import { ApiError, type FieldError } from '../errors';
+import { ApiError, type FieldError } from '../../../domain';
 
 /**
  * The transport for Kart's store surface (`/store/v1`), following its

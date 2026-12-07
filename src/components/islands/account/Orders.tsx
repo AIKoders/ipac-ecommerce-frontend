@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import type { Order } from '@/lib/api/types';
+import type { Order } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import type { AccountActions } from './model';
 import { LineItems, itemCountLabel } from './parts';

@@ -1,7 +1,6 @@
 import { atom } from 'nanostores';
 import type { Locale } from '@/i18n';
-import { getApi } from '@/lib/api';
-import type { Session } from '@/lib/api/types';
+import { getApi, type Session } from '@/lib/api';
 
 /** `undefined` until the first answer: UI that depends on being signed in waits instead of flashing the guest state. */
 export const $session = atom<Session | null | undefined>(undefined);

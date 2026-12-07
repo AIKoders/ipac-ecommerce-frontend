@@ -4,8 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { checkout } from '@/i18n/ns/checkout';
 import { common } from '@/i18n/ns/common';
-import { getApi, isApiError } from '@/lib/api';
-import type { Cart, CheckoutOptions, FulfillmentMethod, PaymentMethod, PlaceOrderInput, Session } from '@/lib/api/types';
+import { getApi, isApiError, type Cart, type CheckoutOptions, type FulfillmentMethod, type PaymentMethod, type PlaceOrderInput, type Session } from '@/lib/api';
 import { formatMoney, formatWeekday } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart, loadCart, setFulfillment } from '@/stores/cart';
@@ -176,7 +175,7 @@ export function CheckoutPage({ locale }: { locale: Locale }) {
     };
 
     try {
-      const order = await withLoader(t('placing'), () => getApi(locale).checkout.placeOrder(input));
+      const order = await withLoader(t('placing'), () => getApi(locale).orders.placeOrder(input));
       idempotencyKey.current = null;
       setPlaced({ cart, session: session ?? null });
       // The order exists whatever happens to these two; the confirmation page loads them again.

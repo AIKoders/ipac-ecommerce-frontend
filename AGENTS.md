@@ -49,10 +49,11 @@ Astro 7 storefront for ipac (business supplies, Southwest Florida), English and 
 
 ## API layer (`src/lib/api`)
 
-- `types.ts` is the frontend's domain model (camelCase, money in minor units, ISO dates).
-- `contracts.ts` is the port, `StorefrontApi`. Add a method there first, then to both adapters.
-- `mock/` is a backend in the browser: fixtures (`mock/fixtures/*.json`, text as `{ en, es }`) plus localStorage. It owns the business rules a backend would (volume tiers, recurring discount, shipping, tax).
-- `http/` is the Kart adapter. Its `ROUTES` table and `adapt` mappers are the only places that know Kart's wire format.
+- `domain/` is the frontend's domain model, one file per area (camelCase, money in minor units, ISO dates).
+- `ports/` holds one port per area; `StorefrontApi` is their union. Add a method to the port in `ports/` first, then to both adapters.
+- `adapters/mock/` is a backend in the browser: fixtures (`adapters/mock/fixtures/*.json`, text as `{ en, es }`) plus localStorage. It owns the business rules a backend would (volume tiers, recurring discount, shipping, tax).
+- `adapters/kart/` is the Kart adapter. Its `routes` and `mappers` (with the `services` that call them) are the only places that know Kart's wire format.
+- `composition/` is the only place that knows both adapters and picks one. `index.ts` is the only public door (`getApi`); `server.ts` is the server-only door, used only by `src/pages/api/**` and `src/middleware.ts`.
 - Errors are `ApiError` with a stable `code` (Kart's problem+json). Branch on `code`, never on message text.
 
 ## SEO

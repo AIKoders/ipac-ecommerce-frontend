@@ -4,7 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { product as productMessages } from '@/i18n/ns/product';
-import type { RecurringPolicy } from '@/lib/api/types';
+import type { RecurringPolicy } from '@/lib/api';
 import { formatMoney, formatWeekday, nextBusinessDay } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { addToCart } from '@/stores/cart';

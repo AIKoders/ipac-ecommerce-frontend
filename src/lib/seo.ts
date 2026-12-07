@@ -1,7 +1,7 @@
 import { env } from '@/config/env';
 import { site } from '@/config/site';
 import { defaultLocale, localizePath, locales, type Locale } from '@/i18n';
-import type { PostSummary, Product, StoreSettings } from '@/lib/api/types';
+import type { PostSummary, Product, StoreSettings } from '@/lib/api';
 
 /** Absolute URL of a locale-free path in one locale. */
 export const absoluteUrl = (locale: Locale, path: string): string => `${env.siteUrl}${localizePath(locale, path)}`.replace(/\/$/, '') || env.siteUrl;

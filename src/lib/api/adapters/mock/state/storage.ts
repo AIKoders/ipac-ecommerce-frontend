@@ -1,4 +1,4 @@
-import type { Customer, FulfillmentMethod, FulfillmentStatus, OrderStatus, PaymentStatus, SubscriptionStatus } from '../types';
+import type { Customer, FulfillmentMethod, FulfillmentStatus, OrderStatus, PaymentStatus, SubscriptionStatus } from '../../../domain';
 
 /**
  * The mock backend's database: one JSON document per browser, in

@@ -3,8 +3,7 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { shop } from '@/i18n/ns/shop';
-import { getApi } from '@/lib/api';
-import type { Category, Page, ProductQuery, ProductSort, ProductSummary } from '@/lib/api/types';
+import { getApi, type Category, type Page, type ProductQuery, type ProductSort, type ProductSummary } from '@/lib/api';
 import { boot } from '@/stores/boot';
 import { ProductCard } from './ProductCard';
 

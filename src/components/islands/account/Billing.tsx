@@ -3,7 +3,7 @@ import { env } from '@/config/env';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import type { Address, BillingProfile, Customer, Invoice } from '@/lib/api/types';
+import type { Address, BillingProfile, Customer, Invoice } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 
 interface Props {

@@ -4,7 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { cart as cartMessages } from '@/i18n/ns/cart';
 import { common } from '@/i18n/ns/common';
-import type { ProductSummary } from '@/lib/api/types';
+import type { ProductSummary } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart, setQuantity } from '@/stores/cart';
