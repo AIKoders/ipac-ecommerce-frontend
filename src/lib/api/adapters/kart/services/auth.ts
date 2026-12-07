@@ -6,11 +6,12 @@
  * in memory (`transport/session`).
  */
 import type { AuthPort } from '../../../ports/auth';
-import type { Customer, Session } from '../../../domain';
-import { adapt } from '../mappers/legacy';
+import type { Customer } from '../../../domain';
+import { toCustomer } from '../mappers/auth';
 import { ROUTES } from '../routes';
 import type { KartContext } from '../context';
 import { postBff } from '../transport/bff';
+import type { KartEmailCodeBody, KartMe } from '../types/auth';
 
 interface Verified {
   accessToken: string;
@@ -23,10 +24,11 @@ export const authService = ({ kart, session, cartRef }: KartContext, locale: str
     // No hint cookie means nobody signed in here: skip the refresh round trip.
     if (!session.signedIn()) return null;
     if (!(await session.accessToken())) return null;
-    return { customer: adapt.resource<Session['customer']>(await kart.request(ROUTES.me)) };
+    return { customer: toCustomer(await kart.request<KartMe>(ROUTES.me)) };
   },
   async requestCode(email) {
-    await kart.request<void>(ROUTES.authRequestCode, { method: 'POST', body: { email, locale } });
+    const body: KartEmailCodeBody = { email, locale };
+    await kart.request<void>(ROUTES.authRequestCode, { method: 'POST', body });
   },
   async verifyCode(email, code) {
     const verified = await postBff<Verified>('/api/auth/verify', { email, code, locale }, doFetch);

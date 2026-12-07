@@ -22,8 +22,9 @@ export const ROUTES = {
   checkoutOptions: (id: string) => `/carts/${id}/checkout-options`,
   authRequestCode: '/auth/email-code',
   authVerifyCode: '/auth/email-code/verify',
+  authRefresh: '/auth/refresh',
   authSignOut: '/auth/sign-out',
-  me: '/customers/me',
+  me: '/me',
   overview: '/customers/me/overview',
   billing: '/customers/me/billing',
   orders: '/orders',
@@ -34,5 +35,5 @@ export const ROUTES = {
   subscriptionSkip: (id: string) => `/subscriptions/${id}/skip`,
   invoices: '/invoices',
   contact: '/forms/contact',
-  newsletter: '/forms/newsletter',
+  newsletter: '/newsletter',
 } as const;
