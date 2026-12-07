@@ -3,7 +3,7 @@ import { site } from '@/config/site';
 import { translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { seo } from '@/i18n/ns/seo';
-import { getApi, type ProductSummary, type StorefrontApi } from '@/lib/api';
+import { getApi, listAll, type ProductSummary } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { absoluteUrl } from '@/lib/seo';
 
@@ -22,21 +22,10 @@ const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
 /** `- [label](url): note`, the link-list item the format expects. */
 const item = (label: string, url: string, note?: string): string => `- [${oneLine(label).replace(/[[\]]/g, '\\$&')}](${url})${note ? `: ${oneLine(note)}` : ''}`;
 
-async function listAllProducts(api: StorefrontApi): Promise<ProductSummary[]> {
-  const products: ProductSummary[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await api.catalog.listProducts({ limit: 100, cursor });
-    products.push(...page.items);
-    cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-  return products;
-}
-
 export const GET: APIRoute = async () => {
   const locale: Locale = 'en';
   const api = getApi(locale);
-  const [settings, categories, products, posts] = await Promise.all([api.store.getSettings(), api.catalog.listCategories(), listAllProducts(api), api.content.listPosts()]);
+  const [settings, categories, products, posts] = await Promise.all([api.store.getSettings(), api.catalog.listCategories(), listAll((cursor) => api.catalog.listProducts({ limit: 100, cursor })), api.content.listPosts()]);
   const tc = translator(common, locale);
   const ts = translator(seo, locale);
   const url = (path: string) => absoluteUrl(locale, path);

@@ -6,7 +6,7 @@ import type { Order } from '../../../domain';
 import type { OrdersPort } from '../../../ports/orders';
 import { adapt, snakeize } from '../mappers/legacy';
 import { ROUTES } from '../routes';
-import type { KartContext } from '../state';
+import type { KartContext } from '../context';
 
 export const ordersService = ({ kart, cartId, clearCartRef }: KartContext): OrdersPort => ({
   async placeOrder(input) {

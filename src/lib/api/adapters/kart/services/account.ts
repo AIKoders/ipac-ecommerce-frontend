@@ -6,7 +6,7 @@ import type { AccountPort } from '../../../ports/account';
 import type { AccountOverview, BillingProfile, Cart, Invoice, Order, Subscription } from '../../../domain';
 import { adapt, snakeize } from '../mappers/legacy';
 import { ROUTES } from '../routes';
-import type { KartContext } from '../state';
+import type { KartContext } from '../context';
 import type { KartList } from '../transport/client';
 
 export const accountService = ({ kart, cartId }: KartContext): AccountPort => ({

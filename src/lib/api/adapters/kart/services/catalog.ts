@@ -6,8 +6,9 @@ import type { CatalogPort } from '../../../ports/catalog';
 import type { Category, Product, ProductQuery, ProductSummary } from '../../../domain';
 import { adapt } from '../mappers/legacy';
 import { ROUTES } from '../routes';
-import type { KartContext } from '../state';
+import type { KartContext } from '../context';
 import type { KartList } from '../transport/client';
+import { clampLimit, walk } from '../transport/pagination';
 
 const SORT: Record<NonNullable<ProductQuery['sort']>, string | undefined> = {
   featured: undefined,
@@ -16,8 +17,9 @@ const SORT: Record<NonNullable<ProductQuery['sort']>, string | undefined> = {
   top_rated: '-rating',
 };
 
-export const catalogService = ({ kart }: KartContext): CatalogPort => ({
-  listCategories: async () => adapt.page<Category>(await kart.request<KartList<unknown>>(ROUTES.categories, { query: { limit: 200 } })).items,
+export const catalogService = ({ kart }: Pick<KartContext, 'kart'>): CatalogPort => ({
+  listCategories: () =>
+    walk((cursor) => kart.request<KartList<unknown>>(ROUTES.categories, { query: { limit: clampLimit(100), cursor } }).then((list) => adapt.page<Category>(list))),
   getCategory: async (handle) => adapt.resource<Category>(await kart.request(ROUTES.category(handle))),
   async listProducts(query = {}) {
     const searching = Boolean(query.q);
@@ -31,7 +33,7 @@ export const catalogService = ({ kart }: KartContext): CatalogPort => ({
           'handle[in]': query.handles?.join(','),
           featured: query.featured,
           sort: query.sort ? SORT[query.sort] : undefined,
-          limit: query.limit ?? 50,
+          limit: clampLimit(query.limit ?? 50),
           cursor: query.cursor,
           count: true,
         },
