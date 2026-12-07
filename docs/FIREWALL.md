@@ -67,4 +67,27 @@ The health check answers `200`, not `429`. In KPulse the monitors of `ipac / sto
 
 ## When the store talks to Kart
 
-The browser calls Kart directly, so nothing changes here. If a server-side route is added later (a webhook, a cron), give it a rule like the ones above and add it to this file with the code.
+The browser calls Kart directly for catalog reads and for asking a sign-in code, so those add nothing here. The shopper's session adds three server routes on the store's own domain (the refresh token lives in an httpOnly cookie that only they read). Each gets a per-IP rate limit like `/api/kpulse`; run them when the account area goes live on Kart (`PUBLIC_API_ACCOUNT=kart`), before that the routes answer `404`.
+
+| Route | Limit per IP | Why |
+|---|---|---|
+| `/api/auth/verify` | 10 a minute | Trades a code for a session; also keeps guessing slow |
+| `/api/auth/refresh` | 60 a minute | Every signed-in page view refreshes once, several tabs and reloads included |
+| `/api/auth/sign-out` | 20 a minute | Rarely called |
+| `/api/cart/` | reserved | The guest-cart proxy of a later phase gets its rule when it exists |
+
+```bash
+vercel firewall rules add "Sign-in verify rate limit" --project ipac-ecommerce --scope aikoders --description "At most 10 sign-in code checks a minute per IP on /api/auth/verify" --condition '{"type":"path","op":"eq","value":"/api/auth/verify"}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 10 --rate-limit-keys ip --rate-limit-action deny --yes
+```
+
+```bash
+vercel firewall rules add "Session refresh rate limit" --project ipac-ecommerce --scope aikoders --description "At most 60 session refreshes a minute per IP on /api/auth/refresh" --condition '{"type":"path","op":"eq","value":"/api/auth/refresh"}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 60 --rate-limit-keys ip --rate-limit-action deny --yes
+```
+
+```bash
+vercel firewall rules add "Sign-out rate limit" --project ipac-ecommerce --scope aikoders --description "At most 20 sign-outs a minute per IP on /api/auth/sign-out" --condition '{"type":"path","op":"eq","value":"/api/auth/sign-out"}' --action rate_limit --rate-limit-window 60 --rate-limit-requests 20 --rate-limit-keys ip --rate-limit-action deny --yes
+```
+
+Then publish as in section 3.
+
+**Shared egress IPs.** Kart's sign-in limits count the caller's IP (20 wrong codes, 10 code requests per 10 minutes). Asking for a code stays browser to Kart so it sees the shopper, but `/api/auth/verify` calls Kart from Vercel, so one abuser guessing codes can lock verification for every shopper whose request leaves from the same egress IP. The 10 a minute limit above slows an abuser down, though a patient one can still fill Kart's window; a trusted client-IP header from Kart is the real fix and is not available yet.
