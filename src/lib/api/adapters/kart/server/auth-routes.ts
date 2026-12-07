@@ -14,9 +14,11 @@
  *   cache, for a client whose token Kart just refused;
  * - sign-out: best effort at Kart, always clears the cookies.
  *
- * A failure from Kart is passed on as its own problem+json (status, code,
- * errors, request id, Retry-After) so the browser maps it with the same error
- * table as a direct call. Every answer is `private, no-store`. Handlers never
+ * A failure from Kart is passed on as problem+json carrying only stable
+ * identifiers (status, code, per-field `field` + `code`, request id,
+ * Retry-After), so the browser maps it with the same error table as a direct
+ * call and the UI picks its own translated copy from the code. No route sends
+ * human text. Every answer is `private, no-store`. Handlers never
  * put a token into an error message or a log.
  */
 import { defaultLocale, isLocale, type Locale } from '@/i18n';
@@ -51,10 +53,10 @@ function problemResponse(status: number, body: Record<string, unknown>, headers:
 /** Kart's own answer, as it came, so the browser can map it like a direct call. */
 function passThrough(error: ApiError): Response {
   // A call that never got an answer (network, timeout) is an outage from the browser's side.
-  if (error.status === 0) return problemResponse(503, { code: 'unavailable', detail: 'The sign-in service is not reachable right now.' });
+  if (error.status === 0) return problemResponse(503, { code: 'unavailable' });
   return problemResponse(
     error.status,
-    { code: error.reason ?? error.code, detail: error.message, ...(error.errors.length ? { errors: error.errors } : {}), ...(error.requestId ? { request_id: error.requestId } : {}) },
+    { code: error.reason ?? error.code, ...(error.errors.length ? { errors: error.errors.map(({ field, code }) => ({ field, code })) } : {}), ...(error.requestId ? { request_id: error.requestId } : {}) },
     error.retryAfter === null ? {} : { 'Retry-After': String(error.retryAfter) },
   );
 }
@@ -68,7 +70,7 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
   }
 }
 
-const invalid = (errors: { field: string; code: string; message: string }[]): Response => problemResponse(422, { code: 'invalid', detail: 'Some fields are not valid.', errors });
+const invalid = (errors: { field: string; code: string }[]): Response => problemResponse(422, { code: 'invalid', errors });
 
 export function createAuthRoutes(deps: AuthRoutesDeps) {
   const cookieEnv: CookieEnv = { dev: deps.dev, now: deps.now };
@@ -89,8 +91,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
       const email = typeof body?.email === 'string' ? body.email.trim() : '';
       const code = typeof body?.code === 'string' ? body.code.trim() : '';
       const errors = [
-        ...(email ? [] : [{ field: 'email', code: 'missing', message: 'Enter your email.' }]),
-        ...(code ? [] : [{ field: 'code', code: 'missing', message: 'Enter the code.' }]),
+        ...(email ? [] : [{ field: 'email', code: 'missing' }]),
+        ...(code ? [] : [{ field: 'code', code: 'missing' }]),
       ];
       if (errors.length) return invalid(errors);
 
@@ -124,7 +126,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
       if (!refreshToken) {
         // Nothing to refresh: say so without bothering Kart, and drop a stale hint.
         clearAuthCookies(cookies, cookieEnv);
-        return problemResponse(401, { code: 'not_signed_in', detail: 'Sign in to continue.' });
+        return problemResponse(401, { code: 'not_signed_in' });
       }
       try {
         const wire = await kartFor(request, defaultLocale, null).request<KartTokenPair>(ROUTES.authRefresh, {

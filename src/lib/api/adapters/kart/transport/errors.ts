@@ -12,7 +12,7 @@ export interface Problem {
   status?: number;
   code?: string;
   detail?: string;
-  errors?: FieldError[];
+  errors?: (Omit<FieldError, 'message'> & { message?: string })[];
   request_id?: string;
 }
 
@@ -59,7 +59,8 @@ export function parseRetryAfter(headers: Headers): number | null {
 export function toApiError(status: number, problem: Problem | null, headers: Headers): ApiError {
   const reason = problem?.code ?? null;
   const code = reason ? codeFromReason(reason, status) : codeFromStatus(status);
-  let errors = problem?.errors;
+  // The storefront's own routes send field errors as `field` + `code` only; the UI words them from the code.
+  let errors = problem?.errors?.map((item) => ({ ...item, message: item.message ?? '' }));
   if (reason === 'invalid_code' && !errors?.some((item) => item.field === 'code')) {
     errors = [...(errors ?? []), { field: 'code', code: 'invalid_code', message: problem?.detail ?? 'That code is not right.' }];
   }
