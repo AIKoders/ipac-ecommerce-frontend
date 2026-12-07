@@ -6,7 +6,7 @@ import type { ContentPort } from '../../../ports/content';
 import type { Faq, Post, PostSummary } from '../../../domain';
 import { adapt } from '../mappers/legacy';
 import { ROUTES } from '../routes';
-import type { KartContext } from '../state';
+import type { KartContext } from '../context';
 import type { KartList } from '../transport/client';
 
 export const contentService = ({ kart }: KartContext): ContentPort => ({

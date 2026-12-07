@@ -36,10 +36,20 @@ export interface KartClient {
   request<T>(path: string, options?: RequestOptions): Promise<T>;
 }
 
-/** The shopper's access token, supplied by the browser session. */
+/**
+ * The shopper's session, as the client needs it. `refresh` and `onSignedOut`
+ * are for the one-shot retry after a rejected token (see `request`).
+ */
 export interface AuthHooks {
   accessToken(): Promise<string | null>;
+  /** Renews the token after a 401; null when the sign-in is over. */
+  refresh?(): Promise<string | null>;
+  onSignedOut?(): void;
 }
+
+/** Only these 401s mean "the token is bad". Kart's `invalid_code` is also a 401 and must never refresh. */
+const TOKEN_REASONS = new Set(['invalid_token', 'not_signed_in']);
+const isTokenRejection = (error: unknown): boolean => error instanceof ApiError && error.status === 401 && TOKEN_REASONS.has(error.reason ?? '');
 
 export interface KartClientConfig {
   baseUrl: string;
@@ -80,47 +90,71 @@ export function createKartClient(config: KartClientConfig): KartClient {
   const doFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init));
   const timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
+  async function send<T>(path: string, options: RequestOptions, access: string | null): Promise<T> {
+    if (!config.baseUrl) throw new ApiError({ code: 'unavailable', status: 503, message: 'PUBLIC_API_URL is not set.' });
+    const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': intlLocale[config.locale] };
+    if (config.key) headers['X-Kart-Key'] = config.key;
+    if (access) headers.Authorization = `Bearer ${access}`;
+    const cartToken = config.cartToken?.();
+    if (cartToken) headers['X-Cart-Token'] = cartToken;
+    if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
+    if (config.requestId) headers['X-Request-Id'] = config.requestId;
+
+    const timeout = AbortSignal.timeout(timeoutMs);
+    const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+    let response: Response;
+    try {
+      response = await doFetch(buildUrl(config.baseUrl, path, options.query), {
+        method: options.method ?? 'GET',
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal,
+        redirect: 'follow',
+      });
+    } catch (cause) {
+      throw new ApiError({
+        code: 'network_error',
+        status: 0,
+        message: cause instanceof Error ? cause.message : 'The request did not reach the API.',
+        reason: timeout.aborted ? 'timeout' : null,
+      });
+    }
+
+    if (response.status === 204) return undefined as T;
+    const text = await response.text();
+    const data = parseJson(text, response);
+    if (response.ok) {
+      if (text && data === null) throw toApiError(502, null, response.headers);
+      return (data ?? undefined) as T;
+    }
+    throw toApiError(response.status, data as Problem | null, response.headers);
+  }
+
   return {
+    /**
+     * A request that carried a Bearer and was refused for a token reason gets
+     * one refresh and one retry. A second refusal ends the session; nothing
+     * ever refreshes twice for one call, and never on status alone.
+     */
     async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-      if (!config.baseUrl) throw new ApiError({ code: 'unavailable', status: 503, message: 'PUBLIC_API_URL is not set.' });
-      const headers: Record<string, string> = { Accept: 'application/json', 'Accept-Language': intlLocale[config.locale] };
-      if (config.key) headers['X-Kart-Key'] = config.key;
-      const access = await config.auth?.accessToken();
-      if (access) headers.Authorization = `Bearer ${access}`;
-      const cartToken = config.cartToken?.();
-      if (cartToken) headers['X-Cart-Token'] = cartToken;
-      if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-      if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
-      if (config.requestId) headers['X-Request-Id'] = config.requestId;
-
-      const timeout = AbortSignal.timeout(timeoutMs);
-      const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-      let response: Response;
+      const access = (await config.auth?.accessToken()) ?? null;
       try {
-        response = await doFetch(buildUrl(config.baseUrl, path, options.query), {
-          method: options.method ?? 'GET',
-          headers,
-          body: options.body === undefined ? undefined : JSON.stringify(options.body),
-          signal,
-          redirect: 'follow',
-        });
-      } catch (cause) {
-        throw new ApiError({
-          code: 'network_error',
-          status: 0,
-          message: cause instanceof Error ? cause.message : 'The request did not reach the API.',
-          reason: timeout.aborted ? 'timeout' : null,
-        });
+        return await send<T>(path, options, access);
+      } catch (error) {
+        if (!access || !config.auth?.refresh || !isTokenRejection(error)) throw error;
+        const renewed = await config.auth.refresh();
+        if (!renewed) {
+          config.auth.onSignedOut?.();
+          throw error;
+        }
+        try {
+          return await send<T>(path, options, renewed);
+        } catch (second) {
+          if (isTokenRejection(second)) config.auth.onSignedOut?.();
+          throw second;
+        }
       }
-
-      if (response.status === 204) return undefined as T;
-      const text = await response.text();
-      const data = parseJson(text, response);
-      if (response.ok) {
-        if (text && data === null) throw toApiError(502, null, response.headers);
-        return (data ?? undefined) as T;
-      }
-      throw toApiError(response.status, data as Problem | null, response.headers);
     },
   };
 }

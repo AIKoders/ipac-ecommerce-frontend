@@ -6,7 +6,7 @@ import type { CatalogPort } from '../../../ports/catalog';
 import type { Category, Product, ProductQuery, ProductSummary } from '../../../domain';
 import { adapt } from '../mappers/legacy';
 import { ROUTES } from '../routes';
-import type { KartContext } from '../state';
+import type { KartContext } from '../context';
 import type { KartList } from '../transport/client';
 import { clampLimit, walk } from '../transport/pagination';
 

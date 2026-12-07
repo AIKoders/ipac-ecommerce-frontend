@@ -1,38 +1,46 @@
 /**
- * The Kart adapter's auth port: the email-code sign-in against Kart, storing
- * the tokens the transport sends with later requests.
+ * The Kart adapter's auth port, browser side. Requesting a code goes straight
+ * to Kart (its per-IP limits must see the shopper, not Vercel's egress);
+ * verifying and signing out go through the storefront's `/api/auth/*` routes,
+ * which hold the refresh token in an httpOnly cookie. The access token stays
+ * in memory (`transport/session`).
  */
 import type { AuthPort } from '../../../ports/auth';
-import { ApiError } from '../../../domain';
-import type { Session } from '../../../domain';
+import type { Customer, Session } from '../../../domain';
 import { adapt } from '../mappers/legacy';
 import { ROUTES } from '../routes';
-import type { KartContext } from '../state';
+import type { KartContext } from '../context';
+import { postBff } from '../transport/bff';
 
-export const authService = ({ kart, readSession, writeSession, clearSession }: KartContext): AuthPort => ({
+interface Verified {
+  accessToken: string;
+  expiresIn: number;
+  customer: Customer;
+}
+
+export const authService = ({ kart, session, cartRef }: KartContext, locale: string, doFetch?: typeof globalThis.fetch): AuthPort => ({
   async getSession() {
-    if (!readSession()) return null;
-    try {
-      return { customer: adapt.resource<Session['customer']>(await kart.request(ROUTES.me)) };
-    } catch (error) {
-      if (error instanceof ApiError && error.code === 'unauthenticated') {
-        clearSession();
-        return null;
-      }
-      throw error;
-    }
+    // No hint cookie means nobody signed in here: skip the refresh round trip.
+    if (!session.signedIn()) return null;
+    if (!(await session.accessToken())) return null;
+    return { customer: adapt.resource<Session['customer']>(await kart.request(ROUTES.me)) };
   },
-  requestCode: (email) => kart.request<void>(ROUTES.authRequestCode, { method: 'POST', body: { email } }),
+  async requestCode(email) {
+    await kart.request<void>(ROUTES.authRequestCode, { method: 'POST', body: { email, locale } });
+  },
   async verifyCode(email, code) {
-    const result = await kart.request<{ access_token: string; refresh_token: string; customer: unknown }>(ROUTES.authVerifyCode, { method: 'POST', body: { email, code } });
-    writeSession({ accessToken: result.access_token, refreshToken: result.refresh_token });
-    return { customer: adapt.resource<Session['customer']>(result.customer) };
+    const verified = await postBff<Verified>('/api/auth/verify', { email, code, locale }, doFetch);
+    session.setToken(verified.accessToken, verified.expiresIn);
+    // KART-337: the guest cart was merged or adopted by the sign-in.
+    cartRef.drop();
+    return { customer: verified.customer };
   },
   async signOut() {
     try {
-      await kart.request<void>(ROUTES.authSignOut, { method: 'POST', body: { refresh_token: readSession()?.refreshToken } });
+      await postBff<void>('/api/auth/sign-out', {}, doFetch);
     } finally {
-      clearSession();
+      session.clear();
+      cartRef.drop();
     }
   },
 });

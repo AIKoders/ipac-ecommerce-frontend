@@ -10,7 +10,7 @@ import { contentService } from './services/content';
 import { newsletterService } from './services/newsletter';
 import { ordersService } from './services/orders';
 import { storeService } from './services/store';
-import { createKartContext } from './state';
+import { createKartContext } from './context';
 
 /**
  * The Kart adapter: the same `StorefrontApi`, answered over HTTP.
@@ -28,7 +28,7 @@ export function createKartApi(locale: Locale): StorefrontApi {
     cart: cartService(context),
     checkout: checkoutService(context),
     orders: ordersService(context),
-    auth: authService(context),
+    auth: authService(context, locale),
     account: accountService(context),
     newsletter: newsletterService(context),
     contact: contactService(context),

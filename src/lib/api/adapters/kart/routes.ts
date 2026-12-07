@@ -13,6 +13,7 @@ export const ROUTES = {
   post: (slug: string) => `/pages/${encodeURIComponent(slug)}`,
   faqs: '/faqs',
   carts: '/carts',
+  cartMine: '/carts/mine',
   cart: (id: string) => `/carts/${id}`,
   cartLines: (id: string) => `/carts/${id}/lines`,
   cartLine: (id: string, lineId: string) => `/carts/${id}/lines/${encodeURIComponent(lineId)}`,
