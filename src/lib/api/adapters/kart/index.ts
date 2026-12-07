@@ -1,36 +1,25 @@
 import type { Locale } from '@/i18n';
 import type { StorefrontApi } from '../../ports/storefront';
-import { accountService } from './services/account';
-import { authService } from './services/auth';
-import { cartService } from './services/cart';
-import { catalogService } from './services/catalog';
-import { checkoutService } from './services/checkout';
-import { contactService } from './services/contact';
-import { contentService } from './services/content';
-import { newsletterService } from './services/newsletter';
-import { ordersService } from './services/orders';
-import { storeService } from './services/store';
-import { createKartContext } from './context';
+import * as store from './groups/store';
+import * as account from './groups/account';
+import * as shop from './groups/shop';
+import * as orders from './groups/orders';
+import * as content from './groups/content';
+import * as forms from './groups/forms';
 
 /**
  * The Kart adapter: the same `StorefrontApi`, answered over HTTP.
  *
  * STATUS: provisional. Only the areas whose phase has landed are verified
  * against Kart; the rest still read Kart's responses through the generic
- * `mappers/legacy`. `routes.ts` holds every path in one place.
+ * `mappers/legacy`. `routes.ts` holds every path in one place. The app picks
+ * it group by group through composition; this whole-adapter form is for tests.
  */
-export function createKartApi(locale: Locale): StorefrontApi {
-  const context = createKartContext(locale);
-  return {
-    store: storeService(context),
-    catalog: catalogService(context),
-    content: contentService(context),
-    cart: cartService(context),
-    checkout: checkoutService(context),
-    orders: ordersService(context),
-    auth: authService(context, locale),
-    account: accountService(context),
-    newsletter: newsletterService(context),
-    contact: contactService(context),
-  };
-}
+export const createKartApi = (locale: Locale): StorefrontApi => ({
+  ...store.create(locale),
+  ...account.create(locale),
+  ...shop.create(locale),
+  ...orders.create(locale),
+  ...content.create(locale),
+  ...forms.create(locale),
+});

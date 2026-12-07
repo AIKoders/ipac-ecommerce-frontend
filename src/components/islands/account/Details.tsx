@@ -1,9 +1,8 @@
 import { Icon } from '@/components/ui/Icon';
-import { env } from '@/config/env';
 import { locales, localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import type { Customer } from '@/lib/api';
+import { apiPlan, type Customer } from '@/lib/api';
 
 const LANGUAGE_NAME = { en: 'english', es: 'spanish' } as const;
 
@@ -34,7 +33,7 @@ export function Details({ locale, customer }: { locale: Locale; customer: Custom
             <input type="text" value={t('termsValue')} readOnly />
           </label>
         </div>
-        {env.apiMode === 'mock' && <span class="fine">{t('sampleNote')}</span>}
+        {apiPlan.account === 'mock' && <span class="fine">{t('sampleNote')}</span>}
       </section>
 
       <section class="pnl">

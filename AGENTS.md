@@ -9,7 +9,7 @@ Astro 7 storefront for ipac (business supplies, Southwest Florida), English and 
 | Framework | Astro 7, `output: 'static'`, `@astrojs/vercel` (on-demand routes opt in with `prerender = false`) |
 | Interactivity | Preact islands + nanostores. No React. |
 | Styling | Tailwind v4 (`@tailwindcss/vite`), tokens in `@theme` in `src/styles/global.css`; the design system's component classes in `src/styles/*.css` |
-| Data | `getApi(locale)` → `StorefrontApi` (`src/lib/api`). `PUBLIC_API_MODE=mock` or `http` |
+| Data | `getApi(locale)` → `StorefrontApi` (`src/lib/api`). `PUBLIC_API_<GROUP>=mock\|kart` per group (store, account, shop, orders, content, forms; unset = mock) |
 | i18n | `en` (no prefix) and `es` (`/es/…`); JSON dictionaries per namespace |
 | Checks | `bunx astro check`, `bun test`, `bun run build` |
 
@@ -50,10 +50,16 @@ Astro 7 storefront for ipac (business supplies, Southwest Florida), English and 
 ## API layer (`src/lib/api`)
 
 - `domain/` is the frontend's domain model, one file per area (camelCase, money in minor units, ISO dates).
-- `ports/` holds one port per area; `StorefrontApi` is their union. Add a method to the port in `ports/` first, then to both adapters.
+- `ports/` holds one port per area; `StorefrontApi` is their union. A port belongs to exactly one group (`composition/plan.ts` `PORT_GROUP`). Add a method to the port in `ports/` first, then to both adapters.
 - `adapters/mock/` is a backend in the browser: fixtures (`adapters/mock/fixtures/*.json`, text as `{ en, es }`) plus localStorage. It owns the business rules a backend would (volume tiers, recurring discount, shipping, tax).
-- `adapters/kart/` is the Kart adapter. Its `routes` and `mappers` (with the `services` that call them) are the only places that know Kart's wire format.
-- `composition/` is the only place that knows both adapters and picks one. `index.ts` is the only public door (`getApi`); `server.ts` is the server-only door, used only by `src/pages/api/**` and `src/middleware.ts`.
+- `adapters/kart/` is the Kart adapter. Its `routes`, `types` and `mappers` (with the `services` that call them) are the only places that know Kart's wire format. `transport/` holds the client, errors, pagination, the browser session and the guest-cart reference.
+- Each adapter exposes its ports as groups (`adapters/<mock|kart>/groups/<group>.ts`, `create(locale)`), lazy and free of side effects at import.
+- `composition/` is the only place that knows both adapters. `index.ts` picks, per group, with a literal `import.meta.env.PUBLIC_API_<GROUP> === 'kart'` at module top level (the bundler needs the constant to drop the unused adapter; never read it through `config/env.ts` or a loop). `plan.ts` is pure: groups, `PORT_GROUP`, `KART_READY`, the rules between groups; `astro.config.ts` runs `validatePlan` at config load.
+- Groups: `store`; `account` (auth, account, newsletter); `shop` (catalog, cart, checkout options); `orders`; `content`; `forms` (contact). Two rules are enforced: `shop` on Kart needs `account` on Kart and `orders` on Kart; `orders` on Kart needs `shop` and `account` on Kart. Phase 1 prerequisite: split the account port (`reorder` to `cart.addLines`, order history and subscriptions to the orders port) before `account` can enter `KART_READY` on its own. Any group on Kart also needs `PUBLIC_API_URL` and `PUBLIC_KART_KEY`.
+- `KART_READY` lists the groups verified against Kart; the build refuses a group on Kart that is not in it. A group joins only when its Kart contract leg has no todo and passes. Empty in phase 0.
+- `index.ts` is the only public door (`getApi`, `apiPlan`, domain types, `ApiError`); `server.ts` is the server-only door (session routes, request guard), used only by `src/pages/api/**` and `src/middleware.ts`. `PUBLIC_API_MODE` is retired; the build fails if it is `http`.
+- Cart rule (KART-337): a signed-in cart uses the Bearer and `/carts/mine`, never `X-Cart-Token`; after sign-in the guest reference is dropped; a 404 on a guest cart drops the reference and starts a new cart lazily.
+- Tests are local-only: `test/` is git-excluded and never committed (`bun test --tsconfig-override ./tsconfig.json`). There is no CI.
 - Errors are `ApiError` with a stable `code` (Kart's problem+json). Branch on `code`, never on message text.
 
 ## SEO

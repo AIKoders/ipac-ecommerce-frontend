@@ -3,7 +3,9 @@ import preact from '@astrojs/preact';
 import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, envField, fontProviders } from 'astro/config';
+import { loadEnv } from 'vite';
 import { INLINE_SCRIPTS } from './src/config/inline-scripts';
+import { GROUPS, readPlan, validatePlan, variable } from './src/lib/api/composition/plan';
 
 // Astro only exposes .env files to import.meta.env; the values below are read
 // from process.env while the config loads. Variables already set (Vercel, the
@@ -15,6 +17,16 @@ for (const file of ['.env.local', '.env']) {
     // no such file
   }
 }
+
+// An impossible mock/Kart plan stops the dev server and the build here, naming
+// the variable, instead of failing later in a shopper's browser. It reads what
+// Vite will inline (loadEnv with the mode's .env files; it lets process.env win),
+// not just the two files above: `astro build` is production, everything else
+// (dev, check, sync) development.
+const viteMode = process.argv.includes('build') ? 'production' : 'development';
+const planEnv = { ...process.env, ...loadEnv(viteMode, process.cwd(), 'PUBLIC_') };
+const planProblems = validatePlan(readPlan(planEnv), planEnv);
+if (planProblems.length) throw new Error(`API plan: ${planProblems.join('; ')}`);
 
 /**
  * Canonical origin of this deployment. Production and staging set it; a
@@ -101,7 +113,9 @@ export default defineConfig({
       PUBLIC_SITE_URL: envField.string({ context: 'client', access: 'public', default: 'http://localhost:4321', url: true }),
       PUBLIC_APP_ENV: envField.enum({ context: 'client', access: 'public', values: ['production', 'staging', 'development'], default: 'development' }),
       PUBLIC_INDEXABLE: envField.boolean({ context: 'client', access: 'public', default: false }),
-      PUBLIC_API_MODE: envField.enum({ context: 'client', access: 'public', values: ['mock', 'http'], default: 'mock' }),
+      // Retired: optional and without a default only so validatePlan can see a leftover `http`.
+      PUBLIC_API_MODE: envField.enum({ context: 'client', access: 'public', values: ['mock', 'http'], optional: true }),
+      ...Object.fromEntries(GROUPS.map((group) => [variable(group), envField.enum({ context: 'client', access: 'public', values: ['mock', 'kart'], default: 'mock' })])),
       PUBLIC_API_URL: envField.string({ context: 'client', access: 'public', optional: true, url: true }),
       PUBLIC_KART_KEY: envField.string({ context: 'client', access: 'public', optional: true, startsWith: 'pk_' }),
       KPULSE_URL: envField.string({ context: 'server', access: 'public', default: 'https://kpulse.aikoders.us', url: true }),
