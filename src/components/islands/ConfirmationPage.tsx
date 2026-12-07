@@ -36,7 +36,7 @@ export function ConfirmationPage({ locale }: { locale: Locale }) {
     }
     let stale = false;
     getApi(locale)
-      .account.getOrder(number)
+      .orders.getOrder(number)
       .then((order) => {
         if (!stale) setState({ status: 'ready', order });
       })

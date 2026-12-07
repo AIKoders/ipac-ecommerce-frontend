@@ -1,4 +1,4 @@
-import type { StorefrontApi } from '../../../contracts';
+import type { CatalogPort } from '../../../ports/catalog';
 import type { Category, Product, ProductQuery, ProductSummary } from '../../../domain';
 import { adapt } from '../mappers/legacy';
 import { ROUTES } from '../routes';
@@ -12,7 +12,7 @@ const SORT: Record<NonNullable<ProductQuery['sort']>, string | undefined> = {
   top_rated: '-rating',
 };
 
-export const catalogService = ({ kart }: KartContext): StorefrontApi['catalog'] => ({
+export const catalogService = ({ kart }: KartContext): CatalogPort => ({
   listCategories: async () => adapt.page<Category>(await kart.request<KartList<unknown>>(ROUTES.categories, { query: { limit: 200 } })).items,
   getCategory: async (handle) => adapt.resource<Category>(await kart.request(ROUTES.category(handle))),
   async listProducts(query = {}) {

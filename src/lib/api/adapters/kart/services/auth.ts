@@ -1,11 +1,11 @@
-import type { StorefrontApi } from '../../../contracts';
+import type { AuthPort } from '../../../ports/auth';
 import { ApiError } from '../../../domain';
 import type { Session } from '../../../domain';
 import { adapt } from '../mappers/legacy';
 import { ROUTES } from '../routes';
 import type { KartContext } from '../state';
 
-export const authService = ({ kart, readSession, writeSession, clearSession }: KartContext): StorefrontApi['auth'] => ({
+export const authService = ({ kart, readSession, writeSession, clearSession }: KartContext): AuthPort => ({
   async getSession() {
     if (!readSession()) return null;
     try {

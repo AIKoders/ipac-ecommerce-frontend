@@ -176,7 +176,7 @@ export function CheckoutPage({ locale }: { locale: Locale }) {
     };
 
     try {
-      const order = await withLoader(t('placing'), () => getApi(locale).checkout.placeOrder(input));
+      const order = await withLoader(t('placing'), () => getApi(locale).orders.placeOrder(input));
       idempotencyKey.current = null;
       setPlaced({ cart, session: session ?? null });
       // The order exists whatever happens to these two; the confirmation page loads them again.

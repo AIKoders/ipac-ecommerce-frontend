@@ -1,0 +1,7 @@
+import type { NewsletterPort } from '../../../ports/newsletter';
+import { ROUTES } from '../routes';
+import type { KartContext } from '../state';
+
+export const newsletterService = ({ kart }: KartContext): NewsletterPort => ({
+  subscribe: (email) => kart.request<void>(ROUTES.newsletter, { method: 'POST', body: { email } }),
+});

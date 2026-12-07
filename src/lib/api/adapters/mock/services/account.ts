@@ -1,12 +1,12 @@
 import { store } from '../catalog-data';
 import type { AccountOverview, Invoice, NextDelivery } from '../../../domain';
-import type { StorefrontApi } from '../../../contracts';
+import type { AccountPort } from '../../../ports/account';
 import { DAY, daysFromNow, type MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 import { money } from '../rules/fulfillment';
 import { mutate, randomId, readState, type StoredSubscription } from '../state/storage';
 
-export const accountService = (ctx: MockContext): StorefrontApi['account'] => {
+export const accountService = (ctx: MockContext): AccountPort => {
   const { catalog, locale, toCart, addToState, toOrder, toSubscription, requireCustomer, findOrder, findSubscription, restockSuggestions, orderTotal } = ctx;
   return {
     async getOverview(): Promise<AccountOverview> {
@@ -39,12 +39,6 @@ export const accountService = (ctx: MockContext): StorefrontApi['account'] => {
       const state = readState();
       requireCustomer(state);
       return state.orders.filter((order) => !filter?.status || order.status === filter.status).map(toOrder);
-    },
-
-    async getOrder(number) {
-      await wait(LATENCY.read);
-      // Guests can open the order they just placed; the number is the capability, as in an emailed receipt link.
-      return toOrder(findOrder(readState(), number));
     },
 
     async reorder(orderId) {

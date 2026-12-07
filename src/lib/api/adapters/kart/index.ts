@@ -1,12 +1,14 @@
 import type { Locale } from '@/i18n';
-import type { StorefrontApi } from '../../contracts';
+import type { StorefrontApi } from '../../ports/storefront';
 import { accountService } from './services/account';
 import { authService } from './services/auth';
 import { cartService } from './services/cart';
 import { catalogService } from './services/catalog';
 import { checkoutService } from './services/checkout';
+import { contactService } from './services/contact';
 import { contentService } from './services/content';
-import { formsService } from './services/forms';
+import { newsletterService } from './services/newsletter';
+import { ordersService } from './services/orders';
 import { storeService } from './services/store';
 import { createKartContext } from './state';
 
@@ -25,8 +27,10 @@ export function createKartApi(locale: Locale): StorefrontApi {
     content: contentService(context),
     cart: cartService(context),
     checkout: checkoutService(context),
+    orders: ordersService(context),
     auth: authService(context),
     account: accountService(context),
-    forms: formsService(context),
+    newsletter: newsletterService(context),
+    contact: contactService(context),
   };
 }

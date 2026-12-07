@@ -1,10 +1,10 @@
 import { ApiError } from '../../../domain';
-import type { StorefrontApi } from '../../../contracts';
+import type { AuthPort } from '../../../ports/auth';
 import { EMAIL, type MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 import { mutate, readState } from '../state/storage';
 
-export const authService = ({ seed, sampleCustomer }: MockContext): StorefrontApi['auth'] => ({
+export const authService = ({ seed, sampleCustomer }: MockContext): AuthPort => ({
   async getSession() {
     const { customer } = readState();
     return customer ? { customer } : null;

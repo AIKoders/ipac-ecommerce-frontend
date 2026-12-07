@@ -27,7 +27,7 @@ export function Newsletter({ locale }: { locale: Locale }) {
         setState('sending');
         setError(null);
         try {
-          await getApi(locale).forms.subscribeNewsletter(email);
+          await getApi(locale).newsletter.subscribe(email);
           setState('done');
         } catch (cause) {
           setState('idle');

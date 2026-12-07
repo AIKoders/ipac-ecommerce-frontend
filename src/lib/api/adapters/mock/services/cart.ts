@@ -1,10 +1,10 @@
 import { ApiError } from '../../../domain';
-import type { StorefrontApi } from '../../../contracts';
+import type { CartPort } from '../../../ports/cart';
 import { lineKey, type MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 import { mutate, readState } from '../state/storage';
 
-export const cartService = ({ toCart, addToState }: MockContext): StorefrontApi['cart'] => ({
+export const cartService = ({ toCart, addToState }: MockContext): CartPort => ({
   async get() {
     return toCart(readState());
   },

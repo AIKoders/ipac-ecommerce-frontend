@@ -1,8 +1,8 @@
-import type { StorefrontApi } from '../../../contracts';
+import type { CatalogPort } from '../../../ports/catalog';
 import type { MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 
-export const catalogService = ({ catalog }: MockContext): StorefrontApi['catalog'] => ({
+export const catalogService = ({ catalog }: MockContext): CatalogPort => ({
   listCategories: async () => catalog.categories(),
   getCategory: async (handle) => catalog.category(handle),
   async listProducts(query) {

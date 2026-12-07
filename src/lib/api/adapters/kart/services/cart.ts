@@ -1,10 +1,10 @@
-import type { StorefrontApi } from '../../../contracts';
+import type { CartPort } from '../../../ports/cart';
 import type { Cart } from '../../../domain';
 import { adapt, snakeize } from '../mappers/legacy';
 import { ROUTES } from '../routes';
 import type { KartContext } from '../state';
 
-export const cartService = ({ kart, cartId }: KartContext): StorefrontApi['cart'] => ({
+export const cartService = ({ kart, cartId }: KartContext): CartPort => ({
   get: async () => adapt.resource<Cart>(await kart.request(ROUTES.cart(await cartId()))),
   async addLines(lines) {
     const id = await cartId();
