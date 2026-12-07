@@ -76,6 +76,13 @@ export function validatePlan(plan: Plan, env: Record<string, unknown>, ready: re
       if (typeof value !== 'string' || value.trim() === '') problems.push(`${name} is required while any group is on Kart`);
     }
   }
+  // The sign-in routes send the server key to Kart; a production deploy on the publishable key would share one rate-limit bucket for every shopper (KART-340 G1).
+  const production = env.PUBLIC_APP_ENV === 'production' || env.VERCEL_ENV === 'production';
+  if (production && plan.account === 'kart') {
+    const key = env.KART_SERVER_KEY;
+    // Never echo the value: only that it is missing or malformed.
+    if (typeof key !== 'string' || !key.startsWith('sk_')) problems.push('KART_SERVER_KEY (a store server key starting with sk_) is required in production while the account group is on Kart (KART-340 G1)');
+  }
   for (const group of GROUPS) {
     if (plan[group] === 'kart' && !ready.includes(group)) {
       problems.push(`${variable(group)}=kart: the ${group} group is not verified against Kart yet (KART_READY)`);

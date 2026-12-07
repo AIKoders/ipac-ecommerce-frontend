@@ -20,7 +20,9 @@
  * identifiers (status, code, per-field `field` + `code`, request id,
  * Retry-After), so the browser maps it with the same error table as a direct
  * call and the UI picks its own translated copy from the code. No route sends
- * human text. Every answer is `private, no-store`. Handlers never
+ * human text. Every answer is `private, no-store`, as Kart's are to a server
+ * key. These routes are the only callers that send the store server key
+ * (`sk_…`, KART-340 G1) plus the shopper's IP; the browser keeps the pk_. Handlers never
  * put a token into an error message or a log.
  */
 import { defaultLocale, isLocale, type Locale } from '@/i18n';
@@ -29,6 +31,7 @@ import { toSignedIn } from '../mappers/auth';
 import { ROUTES } from '../routes';
 import { createKartClient } from '../transport/client';
 import type { KartSignedIn, KartVerifyBody, KartRefreshBody } from '../types/auth';
+import { shopperIp } from './shopper-ip';
 import { clearAccessToken, clearAuthCookies, clearGuestCart, readAccessToken, readCustomer, readGuestCart, readRefreshToken, setAccessToken, setCustomer, setSession, type CookieEnv, type CookieJar } from './cookies';
 
 /**
@@ -40,7 +43,12 @@ export const KART_TIMEOUT_MS = 20_000;
 
 export interface AuthRoutesDeps {
   baseUrl: string;
+  /** The publishable key: what the routes send when there is no server key (dev and staging). */
   key: string;
+  /** The store server key (`sk_…`, KART-340 G1). Server only; when present it replaces `key` on every call. */
+  serverKey?: string;
+  /** Production deploys must run with the server key: without it the routes refuse instead of sending the publishable one. */
+  production?: boolean;
   fetch?: typeof globalThis.fetch;
   dev?: boolean;
   now?: () => number;
@@ -87,16 +95,23 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
   const cookieEnv: CookieEnv = { dev: deps.dev, now: deps.now };
 
   // The id is minted here, never taken from the incoming request: a caller must not choose what lands in Kart's logs.
-  const kartFor = (locale: Locale, cartToken: string | null) =>
-    createKartClient({
+  const kartFor = (locale: Locale, cartToken: string | null, request: Request) => {
+    // Kart rejects a bad X-Kart-Shopper-Ip with 400, so an address that is not one public IP is left out, not sent.
+    const ip = deps.serverKey ? shopperIp(request.headers) : null;
+    return createKartClient({
       baseUrl: deps.baseUrl,
-      key: deps.key,
+      key: deps.serverKey || deps.key,
+      extraHeaders: ip ? { 'X-Kart-Shopper-Ip': ip } : undefined,
       locale,
       fetch: deps.fetch,
       timeoutMs: deps.timeoutMs ?? KART_TIMEOUT_MS,
       cartToken: () => cartToken,
       requestId: crypto.randomUUID(),
     });
+  };
+
+  // Belt for the build gate (validatePlan): a production deploy that slipped through without the server key must not sign shoppers in with the publishable one.
+  const missingServerKey = (): Response | null => (deps.production && !deps.serverKey ? problemResponse(503, { code: 'unavailable' }) : null);
 
   /** The three cookies of a sign-in or a rotation, written together so they share one life. */
   function storeSession(cookies: CookieJar, signedIn: ReturnType<typeof toSignedIn>): void {
@@ -107,6 +122,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
 
   return {
     async verify({ request, cookies }: RouteContext): Promise<Response> {
+      const refused = missingServerKey();
+      if (refused) return refused;
       const body = await readBody(request);
       const email = typeof body?.email === 'string' ? body.email.trim() : '';
       const code = typeof body?.code === 'string' ? body.code.trim() : '';
@@ -118,7 +135,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
 
       const locale = isLocale(body?.locale) ? body.locale : defaultLocale;
       try {
-        const wire = await kartFor(locale, readGuestCart(cookies, cookieEnv)).request<KartSignedIn>(ROUTES.authVerifyCode, {
+        const wire = await kartFor(locale, readGuestCart(cookies, cookieEnv), request).request<KartSignedIn>(ROUTES.authVerifyCode, {
           method: 'POST',
           body: { email, code } satisfies KartVerifyBody,
         });
@@ -134,6 +151,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
     },
 
     async refresh({ request, cookies }: RouteContext): Promise<Response> {
+      const refused = missingServerKey();
+      if (refused) return refused;
       const force = (await readBody(request))?.force === true;
       if (force) {
         clearAccessToken(cookies, cookieEnv);
@@ -150,7 +169,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         return problemResponse(401, { code: 'not_signed_in' });
       }
       try {
-        const wire = await kartFor(defaultLocale, null).request<KartSignedIn>(ROUTES.authRefresh, {
+        const wire = await kartFor(defaultLocale, null, request).request<KartSignedIn>(ROUTES.authRefresh, {
           method: 'POST',
           body: { refresh_token: refreshToken } satisfies KartRefreshBody,
         });
@@ -167,24 +186,19 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         if (!(error instanceof ApiError)) throw error;
         // Only a refused token ends the session; an outage leaves the cookies for the next try.
         if (error.status === 401 && error.reason === 'invalid_token') clearAuthCookies(cookies, cookieEnv);
-        // Every timeout ends the session: fetch cannot tell a connect stall from a lost answer, so a timeout always means "outcome
-        // unknown" (Kart may have rotated the token). Retrying with the old one would be a reuse, and Kart revokes the whole family on
-        // reuse (ADR 0052 D5), so the shopper is signed out here instead of keeping a cookie that may be dead.
-        // Only an immediate refusal (ECONNREFUSED, DNS) never reached Kart and stays a retryable 503 below.
-        // TODO(KART-340 PR3, option D'): when Kart's 60 s grace window lands, a timeout can keep the cookie and return a retryable 503.
-        if (error.status === 0 && error.reason === 'timeout') {
-          clearAuthCookies(cookies, cookieEnv);
-          return problemResponse(401, { code: 'not_signed_in' });
-        }
+        // A timeout is "outcome unknown" (Kart may have rotated the token) and stays a retryable 503 with the cookies kept: replaying
+        // the old refresh token within 60 s of its rotation returns the same new pair (KART-340 G2, ADR 0052 D5), so the next try
+        // recovers; only a replay after that window, or after the new token was used, makes Kart revoke the family.
         return passThrough(error);
       }
     },
 
     async signOut({ request, cookies }: RouteContext): Promise<Response> {
       const refreshToken = readRefreshToken(cookies, cookieEnv);
-      if (refreshToken) {
+      // Without the production key there is no call to make; the shopper is still signed out here.
+      if (refreshToken && !missingServerKey()) {
         try {
-          await kartFor(defaultLocale, null).request<void>(ROUTES.authSignOut, { method: 'POST', body: { refresh_token: refreshToken } satisfies KartRefreshBody });
+          await kartFor(defaultLocale, null, request).request<void>(ROUTES.authSignOut, { method: 'POST', body: { refresh_token: refreshToken } satisfies KartRefreshBody });
         } catch (error) {
           // Best effort: the shopper is signed out here whatever Kart says.
           if (!(error instanceof ApiError)) throw error;

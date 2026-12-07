@@ -119,6 +119,8 @@ export default defineConfig({
       ...Object.fromEntries(GROUPS.map((group) => [variable(group), envField.enum({ context: 'client', access: 'public', values: ['mock', 'kart'], default: 'mock' })])),
       PUBLIC_API_URL: envField.string({ context: 'client', access: 'public', optional: true, url: true }),
       PUBLIC_KART_KEY: envField.string({ context: 'client', access: 'public', optional: true, startsWith: 'pk_' }),
+      // Server only, never PUBLIC_: the store server key (KART-340 G1). Optional because dev and staging run on the publishable key; validatePlan requires it in production.
+      KART_SERVER_KEY: envField.string({ context: 'server', access: 'secret', optional: true, startsWith: 'sk_' }),
       KPULSE_URL: envField.string({ context: 'server', access: 'public', default: 'https://kpulse.aikoders.us', url: true }),
       KPULSE_ENVIRONMENT: envField.string({ context: 'server', access: 'public', optional: true }),
       KPULSE_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),
