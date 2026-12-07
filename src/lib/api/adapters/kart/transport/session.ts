@@ -58,8 +58,8 @@ export interface SessionDeps {
 export interface Session {
   /** The live access token, refreshing when needed; null when signed out. Throws an `unavailable` ApiError when the refresh could not be done. */
   accessToken(): Promise<string | null>;
-  /** Drops the cached token and gets a new one (after a 401). Same single flight. */
-  forceRefresh(): Promise<RefreshResult>;
+  /** Gets a token other than `refused`, the one a 401 just rejected, rotating on the server if need be. */
+  forceRefresh(refused: string): Promise<RefreshResult>;
   /** Stores a token the server just issued (sign-in). */
   setToken(value: string, expiresInSeconds: number): void;
   /** Forgets the token and tells the other tabs. */
@@ -133,18 +133,30 @@ export function createSession(deps: SessionDeps = {}): Session {
     return { kind: 'token', token: token.value };
   }
 
-  const refresh = (force = false): Promise<RefreshResult> => {
-    inFlight ??= (async () => {
-      const run = async (): Promise<RefreshResult> => {
-        // Another tab may have refreshed while this one waited for the lock.
-        if (fresh(token)) return { kind: 'token', token: token.value };
-        return callRefresh(force);
-      };
+  /**
+   * `refused` is the token Kart just rejected. A forced refresh never joins a
+   * plain one already running (its flag would be lost) and never reuses the
+   * refused token, not even one a broadcast put back in memory: it waits its
+   * turn, uses a cached token only if it is a different one (another tab
+   * already rotated), and otherwise asks the server to rotate.
+   */
+  const refresh = (refused?: string): Promise<RefreshResult> => {
+    const force = refused !== undefined;
+    if (!force && inFlight) return inFlight;
+    const before = inFlight;
+    const run = async (): Promise<RefreshResult> => {
+      // Another tab may have refreshed while this one waited for the lock.
+      if (fresh(token) && !(force && token.value === refused)) return { kind: 'token', token: token.value };
+      return callRefresh(force);
+    };
+    const flight: Promise<RefreshResult> = (async () => {
+      await before?.catch(() => {});
       return locks ? locks.request('ipac-auth-refresh', run) : run();
     })().finally(() => {
-      inFlight = null;
+      if (inFlight === flight) inFlight = null;
     });
-    return inFlight;
+    inFlight = flight;
+    return flight;
   };
 
   return {
@@ -156,10 +168,9 @@ export function createSession(deps: SessionDeps = {}): Session {
       if (result.kind === 'signedOut') return null;
       throw unavailableError(result.retryAfter);
     },
-    forceRefresh() {
-      token = null;
+    forceRefresh(refused) {
       // The server may be holding the very token that was just refused: ask it to rotate.
-      return refresh(true);
+      return refresh(refused);
     },
     setToken(value, expiresInSeconds) {
       token = { value, exp: now() + expiresInSeconds * 1000 };

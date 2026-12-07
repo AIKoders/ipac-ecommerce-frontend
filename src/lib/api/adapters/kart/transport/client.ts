@@ -44,7 +44,7 @@ export interface KartClient {
 export interface AuthHooks {
   accessToken(): Promise<string | null>;
   /** Renews the token after a 401: a new one, "signed out" (the only case that ends the session), or "unavailable" (try later, keep the session). */
-  refresh?(): Promise<RefreshResult>;
+  refresh?(refused: string): Promise<RefreshResult>;
   onSignedOut?(): void;
 }
 
@@ -145,7 +145,7 @@ export function createKartClient(config: KartClientConfig): KartClient {
         return await send<T>(path, options, access);
       } catch (error) {
         if (!access || !config.auth?.refresh || !isTokenRejection(error)) throw error;
-        const renewed = await config.auth.refresh();
+        const renewed = await config.auth.refresh(access);
         if (renewed.kind === 'signedOut') {
           config.auth.onSignedOut?.();
           throw error;

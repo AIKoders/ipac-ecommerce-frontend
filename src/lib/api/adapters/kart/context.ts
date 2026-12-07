@@ -33,7 +33,7 @@ export function createKartContext(locale: Locale, deps: KartContextDeps = {}) {
     fetch: deps.fetch,
     auth: {
       accessToken: () => session.accessToken(),
-      refresh: () => session.forceRefresh(),
+      refresh: (refused) => session.forceRefresh(refused),
       onSignedOut: () => {
         session.clear();
         cartRef.drop();
