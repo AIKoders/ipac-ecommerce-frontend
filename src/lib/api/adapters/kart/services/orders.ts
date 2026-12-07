@@ -1,12 +1,15 @@
 /**
- * The Kart adapter's orders port: places and reads orders over Kart's store
- * routes, mapped into the domain model.
+ * The Kart adapter's orders port: places and reads orders, and lists the
+ * shopper's history and subscriptions, over Kart's store routes, mapped into
+ * the domain model. History and subscriptions are legacy adapters until the
+ * orders leg is recorded.
  */
-import type { Order } from '../../../domain';
+import type { Order, Subscription } from '../../../domain';
 import type { OrdersPort } from '../../../ports/orders';
 import { adapt, snakeize } from '../mappers/legacy';
 import { ROUTES } from '../routes';
 import type { KartContext } from '../context';
+import type { KartList } from '../transport/client';
 
 export const ordersService = ({ kart, cartId, clearCartRef }: KartContext): OrdersPort => ({
   async placeOrder(input) {
@@ -17,4 +20,10 @@ export const ordersService = ({ kart, cartId, clearCartRef }: KartContext): Orde
     return order;
   },
   getOrder: async (number) => adapt.resource<Order>(await kart.request(ROUTES.order(number))),
+  listOrders: async (filter) => adapt.page<Order>(await kart.request<KartList<unknown>>(ROUTES.orders, { query: { status: filter?.status, sort: '-placed_at' } })).items,
+  listSubscriptions: async () => adapt.page<Subscription>(await kart.request<KartList<unknown>>(ROUTES.subscriptions)).items,
+  createSubscriptionFromOrder: async (orderId) => adapt.resource<Subscription>(await kart.request(ROUTES.subscriptions, { method: 'POST', body: { order_id: orderId } })),
+  updateSubscription: async (id, patch) => adapt.resource<Subscription>(await kart.request(ROUTES.subscription(id), { method: 'PATCH', body: snakeize(patch) })),
+  skipNextDelivery: async (id) => adapt.resource<Subscription>(await kart.request(ROUTES.subscriptionSkip(id), { method: 'POST' })),
+  cancelSubscription: (id) => kart.request<void>(ROUTES.subscription(id), { method: 'DELETE' }),
 });

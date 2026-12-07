@@ -1,16 +1,18 @@
 /**
  * The mock's orders port: turns the cart into a placed order kept in mock
- * state, with the fulfillment dates a backend would set.
+ * state, with the fulfillment dates a backend would set, and serves the
+ * signed-in shopper's order history and subscriptions.
  */
 import { addDays, nextBusinessDay } from '@/lib/format';
 import { ApiError } from '../../../domain';
+import { store } from '../catalog-data';
 import type { OrdersPort } from '../../../ports/orders';
-import { EMAIL, daysFromNow, type MockContext } from '../context';
+import { DAY, EMAIL, daysFromNow, type MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 import { totalsFor } from '../rules/fulfillment';
-import { mutate, randomId, readState, type StoredLine, type StoredOrder } from '../state/storage';
+import { mutate, randomId, readState, type StoredLine, type StoredOrder, type StoredSubscription } from '../state/storage';
 
-export const ordersService = ({ priceLines, toOrder, findOrder }: MockContext): OrdersPort => ({
+export const ordersService = ({ priceLines, toOrder, toSubscription, requireCustomer, findOrder, findSubscription }: MockContext): OrdersPort => ({
   async placeOrder(input) {
     await wait(LATENCY.order);
     return mutate((state) => {
@@ -64,5 +66,70 @@ export const ordersService = ({ priceLines, toOrder, findOrder }: MockContext): 
     await wait(LATENCY.read);
     // Guests can open the order they just placed; the number is the capability, as in an emailed receipt link.
     return toOrder(findOrder(readState(), number));
+  },
+
+  async listOrders(filter) {
+    await wait(LATENCY.read);
+    const state = readState();
+    requireCustomer(state);
+    return state.orders.filter((order) => !filter?.status || order.status === filter.status).map(toOrder);
+  },
+
+  async listSubscriptions() {
+    await wait(LATENCY.read);
+    const state = readState();
+    requireCustomer(state);
+    return state.subscriptions.map(toSubscription);
+  },
+
+  async createSubscriptionFromOrder(orderId) {
+    await wait(LATENCY.write);
+    return mutate((state) => {
+      requireCustomer(state);
+      const order = findOrder(state, orderId);
+      const intervalWeeks = store.recurring.defaultIntervalWeeks;
+      const subscription: StoredSubscription = {
+        id: randomId('sub'),
+        number: `R-${720 + state.subscriptions.length}`,
+        status: 'active',
+        intervalWeeks,
+        nextDeliveryAt: daysFromNow(intervalWeeks * 7),
+        lines: order.lines.map((line) => ({ ...line, intervalWeeks })),
+      };
+      state.subscriptions.unshift(subscription);
+      return toSubscription(subscription);
+    });
+  },
+
+  async updateSubscription(id, patch) {
+    await wait(LATENCY.write);
+    return mutate((state) => {
+      requireCustomer(state);
+      const subscription = findSubscription(state, id);
+      if (patch.intervalWeeks) {
+        subscription.intervalWeeks = patch.intervalWeeks;
+        subscription.lines = subscription.lines.map((line) => ({ ...line, intervalWeeks: patch.intervalWeeks ?? line.intervalWeeks }));
+      }
+      if (patch.status) subscription.status = patch.status;
+      return toSubscription(subscription);
+    });
+  },
+
+  async skipNextDelivery(id) {
+    await wait(LATENCY.write);
+    return mutate((state) => {
+      requireCustomer(state);
+      const subscription = findSubscription(state, id);
+      subscription.nextDeliveryAt = new Date(Date.parse(subscription.nextDeliveryAt) + subscription.intervalWeeks * 7 * DAY).toISOString();
+      return toSubscription(subscription);
+    });
+  },
+
+  async cancelSubscription(id) {
+    await wait(LATENCY.write);
+    mutate((state) => {
+      requireCustomer(state);
+      state.subscriptions = state.subscriptions.filter((subscription) => subscription.id !== id);
+    });
   },
 });

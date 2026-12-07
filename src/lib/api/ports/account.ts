@@ -1,18 +1,12 @@
 /**
- * The account area's port: what the signed-in shopper can read and change.
+ * The account area's port: the overview, invoices and billing of the signed-in
+ * shopper. Order history and subscriptions live in the orders port; reordering
+ * is `cart.addLines`.
  */
-import type { AccountOverview, BillingProfile, Cart, Invoice, Order, OrderStatus, Subscription, SubscriptionPatch } from '../domain';
+import type { AccountOverview, BillingProfile, Invoice } from '../domain';
 
 export interface AccountPort {
   getOverview(): Promise<AccountOverview>;
-  listOrders(filter?: { status?: OrderStatus }): Promise<Order[]>;
-  /** Puts every line of a past order back in the cart, as one-time purchases. */
-  reorder(orderId: string): Promise<Cart>;
-  listSubscriptions(): Promise<Subscription[]>;
-  createSubscriptionFromOrder(orderId: string): Promise<Subscription>;
-  updateSubscription(id: string, patch: SubscriptionPatch): Promise<Subscription>;
-  skipNextDelivery(id: string): Promise<Subscription>;
-  cancelSubscription(id: string): Promise<void>;
   listInvoices(): Promise<Invoice[]>;
   getBilling(): Promise<BillingProfile>;
 }
