@@ -1,5 +1,6 @@
 import type { Locale } from '@/i18n';
 import { compose } from './composition';
+import { PLAN } from './composition/current';
 import type { StorefrontApi } from './ports/storefront';
 
 /**
@@ -24,5 +25,8 @@ export function getApi(locale: Locale): StorefrontApi {
   return api;
 }
 
+/** Which backend answers each group in this build (`mock` or `kart`). */
+export const apiPlan = PLAN;
+export type { Backend, Group, Plan } from './composition/plan';
 export type { StorefrontApi } from './ports/storefront';
 export * from './domain';

@@ -1,11 +1,10 @@
 import { useStore } from '@nanostores/preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '@/components/ui/Icon';
-import { env } from '@/config/env';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { auth } from '@/i18n/ns/auth';
 import { common } from '@/i18n/ns/common';
-import { getApi, isApiError } from '@/lib/api';
+import { apiPlan, getApi, isApiError } from '@/lib/api';
 import { boot } from '@/stores/boot';
 import { loadCart } from '@/stores/cart';
 import { $session } from '@/stores/session';
@@ -153,7 +152,7 @@ export function SignIn({ locale }: { locale: Locale }) {
         <form key="code" class="flex flex-col gap-4" method="post" noValidate onSubmit={verify}>
           <h2 class="hd text-[28px]">{t('codeTitle')}</h2>
           <p class="mut">{t('codeNote', { email: address })}</p>
-          {env.apiMode === 'mock' && <p class="note t">{t('demoNote')}</p>}
+          {apiPlan.account === 'mock' && <p class="note t">{t('demoNote')}</p>}
           <div class="flex flex-col gap-1.5">
             <label class="fld">
               {t('codeLabel')}

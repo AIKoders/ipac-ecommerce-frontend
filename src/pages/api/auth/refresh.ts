@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { apiPlan } from '@/lib/api';
 import { authRoutes, notFound } from '@/lib/api/server';
 
 export const prerender = false;
@@ -8,4 +9,4 @@ export const prerender = false;
  * answers 404 until the account area is switched to Kart, so a build on the
  * mock exposes nothing; the CSRF guard in the middleware runs before this.
  */
-export const POST: APIRoute = (context) => (import.meta.env.PUBLIC_API_ACCOUNT === 'kart' ? authRoutes.refresh(context) : notFound());
+export const POST: APIRoute = (context) => (apiPlan.account === 'kart' ? authRoutes.refresh(context) : notFound());
