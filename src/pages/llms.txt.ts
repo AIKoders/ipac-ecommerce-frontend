@@ -4,7 +4,7 @@ import { translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { seo } from '@/i18n/ns/seo';
 import { getApi, listAll, type ProductSummary } from '@/lib/api';
-import { formatMoney } from '@/lib/format';
+import { addressOneLine, formatMoney } from '@/lib/format';
 import { absoluteUrl } from '@/lib/seo';
 
 export const prerender = true;
@@ -49,7 +49,7 @@ export const GET: APIRoute = async () => {
     `Currency: ${settings.currency}`,
     ...(contact.phone ? [`Phone: ${contact.phone}`] : []),
     ...(contact.email ? [`Email: ${contact.email}`] : []),
-    ...(contact.address ? [`Warehouse: ${oneLine(contact.address)}`] : []),
+    ...(contact.address ? [`Warehouse: ${addressOneLine(contact.address)}`] : []),
   ];
 
   const lines = [

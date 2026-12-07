@@ -42,7 +42,7 @@ const HEADER_OFFSET = 100;
 
 interface Props {
   locale: Locale;
-  /** The schedules a recurring order can be set to, in weeks (a store setting). */
+  /** The schedules a recurring order can be set to, in weeks (from the orders port's recurring policy). */
   intervals: number[];
 }
 

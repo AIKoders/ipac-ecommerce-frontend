@@ -6,6 +6,7 @@ import { localizePath, translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { footer } from '@/i18n/ns/footer';
 import type { Category, StoreSettings } from '@/lib/api';
+import { addressOneLine } from '@/lib/format';
 import SocialLinks from './SocialLinks.astro';
 
 interface Props {
@@ -19,7 +20,7 @@ const t = translator(footer, locale);
 const tc = translator(common, locale);
 const to = (path: string) => localizePath(locale, path);
 const { address, phone } = settings.contact;
-const legal = [t('legal', { year: new Date().getFullYear() }), address, phone].filter(Boolean).join(' · ');
+const legal = [t('legal', { year: new Date().getFullYear() }), address && addressOneLine(address), phone].filter(Boolean).join(' · ');
 ---
 
 <footer class="foot">

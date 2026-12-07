@@ -1,7 +1,7 @@
 import type { Locale } from '@/i18n';
 import { localMedia } from '@/lib/media';
 import { tiersFromBase } from './rules/pricing';
-import { ApiError } from '../../domain';
+import { ApiError, deliveryPolicy } from '../../domain';
 import type {
   Category,
   CategoryRef,
@@ -165,7 +165,7 @@ export function createCatalog(locale: Locale) {
       social: storeRow.social,
     }),
 
-    deliveryPolicy: (): DeliveryPolicy => ({ freeDeliveryThreshold: money(storeRow.freeDeliveryThreshold) }),
+    deliveryPolicy: (): DeliveryPolicy => deliveryPolicy(money(storeRow.freeDeliveryThreshold)),
 
     recurringPolicy: (): RecurringPolicy => storeRow.recurring,
 

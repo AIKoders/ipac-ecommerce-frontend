@@ -8,7 +8,7 @@ import type { RecurringPolicy } from '@/lib/api';
 import { formatMoney, formatWeekday, nextBusinessDay } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { addToCart } from '@/stores/cart';
-import { $purchase, purchaseView, updatePurchase, type PurchasableProduct } from '@/stores/purchase';
+import { $purchase, purchaseView, seedInterval, updatePurchase, type PurchasableProduct } from '@/stores/purchase';
 import { Img, Stepper, intervalLabel, useMounted } from './shared';
 
 /**
@@ -27,6 +27,7 @@ const TIER_LABELS = ['tier1', 'tier2', 'tier3'] as const;
 
 function usePurchase({ locale, product, recurring }: Props) {
   const purchase = useStore($purchase);
+  useEffect(() => seedInterval(recurring), [recurring]);
   const view = purchaseView(product, purchase, recurring);
   const money = (amount: number) => formatMoney({ amount, currency: product.price.currency }, locale);
   const line = () => [{ variantId: view.variant.id, quantity: purchase.quantity, intervalWeeks: view.recurring ? purchase.intervalWeeks : null }];

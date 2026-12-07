@@ -14,7 +14,22 @@ export interface Purchase {
   intervalWeeks: number;
 }
 
-export const $purchase = atom<Purchase>({ variantIndex: 0, quantity: 1, mode: 'once', intervalWeeks: 4 });
+/** What the server renders and the first client render shows; the policy's default replaces it after mount. */
+const FALLBACK_INTERVAL_WEEKS = 4;
+
+export const $purchase = atom<Purchase>({ variantIndex: 0, quantity: 1, mode: 'once', intervalWeeks: FALLBACK_INTERVAL_WEEKS });
+
+let seeded = false;
+
+/**
+ * Picks the policy's default schedule, once per page. Called from an effect, so
+ * the hydrated markup matches the server's; later mounts must not undo a pick.
+ */
+export function seedInterval(policy: RecurringPolicy | null): void {
+  if (seeded || !policy) return;
+  seeded = true;
+  updatePurchase({ intervalWeeks: policy.defaultIntervalWeeks });
+}
 
 export const updatePurchase = (patch: Partial<Purchase>): void => $purchase.set({ ...$purchase.get(), ...patch });
 

@@ -1,9 +1,10 @@
 /**
- * The channel's delivery promo into `DeliveryPolicy`. Kart has no source for
- * the free-delivery threshold yet (the wire field is always null), so the
- * policy honestly says there is none and the storefront shows no promo.
+ * The channel's delivery promo into `DeliveryPolicy`. Kart's threshold is an
+ * integer in minor units (like all its money) in the channel's currency; it is
+ * null today (no source yet), and null or 0 both mean no promo.
  */
-import type { DeliveryPolicy } from '../../../domain';
+import { deliveryPolicy, type DeliveryPolicy } from '../../../domain';
 import type { KartChannel } from '../types/store';
 
-export const toDeliveryPolicy = (_channel: KartChannel): DeliveryPolicy => ({ freeDeliveryThreshold: null });
+export const toDeliveryPolicy = (channel: KartChannel): DeliveryPolicy =>
+  deliveryPolicy(channel.free_delivery_threshold === null ? null : { amount: channel.free_delivery_threshold, currency: channel.currency });
