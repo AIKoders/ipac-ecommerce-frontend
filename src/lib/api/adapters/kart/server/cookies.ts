@@ -11,6 +11,8 @@
  *   cart phase.
  *
  * `__Secure-` and `Secure` are dropped in dev only, because localhost is plain HTTP.
+ * A deletion repeats the attributes of the set: a browser ignores the removal
+ * of a `__Secure-` cookie that does not say `Secure`.
  */
 
 export interface CookieOptions {
@@ -25,7 +27,7 @@ export interface CookieOptions {
 export interface CookieJar {
   get(name: string): { value: string } | undefined;
   set(name: string, value: string, options?: CookieOptions): void;
-  delete(name: string, options?: { path?: string }): void;
+  delete(name: string, options?: CookieOptions): void;
 }
 
 export interface CookieEnv {
@@ -62,8 +64,9 @@ export const readRefreshToken = (jar: CookieJar, env: CookieEnv = {}): string | 
 
 export function clearAuthCookies(jar: CookieJar, env: CookieEnv = {}): void {
   const names = cookieNames(isDev(env));
-  jar.delete(names.refresh, { path: AUTH_PATH });
-  jar.delete(names.hint, { path: '/' });
+  const dev = isDev(env);
+  jar.delete(names.refresh, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH });
+  jar.delete(names.hint, { httpOnly: false, secure: !dev, sameSite: 'lax', path: '/' });
 }
 
 /** Inert in phase 0: nothing calls it until the cart goes through the proxy. */
@@ -74,4 +77,5 @@ export function setGuestCart(jar: CookieJar, token: string, env: CookieEnv = {})
 
 export const readGuestCart = (jar: CookieJar, env: CookieEnv = {}): string | null => jar.get(cookieNames(isDev(env)).guestCart)?.value || null;
 
-export const clearGuestCart = (jar: CookieJar, env: CookieEnv = {}): void => jar.delete(cookieNames(isDev(env)).guestCart, { path: CART_PATH });
+export const clearGuestCart = (jar: CookieJar, env: CookieEnv = {}): void =>
+  jar.delete(cookieNames(isDev(env)).guestCart, { httpOnly: true, secure: !isDev(env), sameSite: 'strict', path: CART_PATH });
