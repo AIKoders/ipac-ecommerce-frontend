@@ -2,12 +2,13 @@
  * The mock's account port: the signed-in shopper's overview, invoices,
  * restock suggestions and billing, derived from mock state.
  */
-import type { AccountOverview, Invoice, NextDelivery } from '../../../domain';
+import type { AccountOverview, Consent, ConsentPurpose, Invoice, NextDelivery } from '../../../domain';
 import type { AccountPort } from '../../../ports/account';
 import type { MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 import { money } from '../rules/fulfillment';
-import { readState } from '../state/storage';
+import { CONSENT_PURPOSES } from '../rules/consents';
+import { mutate, readState } from '../state/storage';
 
 export const accountService = (ctx: MockContext): AccountPort => {
   const { catalog, locale, toOrder, toSubscription, requireCustomer, restockSuggestions, orderTotal } = ctx;
@@ -57,8 +58,31 @@ export const accountService = (ctx: MockContext): AccountPort => {
       return {
         card: { brand: 'visa', last4: '4242', expMonth: 8, expYear: 2029 },
         netTermsAvailable: true,
+        terms: { netDays: 30 },
         addresses: [{ id: 'adr_01sample0main0location000000', label: locale === 'es' ? 'Sede principal' : 'Main location', isDefault: true, address: null, note: locale === 'es' ? 'Puerta trasera · entregas de 8am a 2pm' : 'Back door · deliveries 8am to 2pm' }],
       };
     },
+
+    async getConsents() {
+      await wait(LATENCY.read);
+      const state = readState();
+      return consentsFor(state.consents, requireCustomer(state).email);
+    },
+
+    async updateConsents(changes) {
+      await wait(LATENCY.write);
+      return mutate((state) => {
+        const email = requireCustomer(state).email;
+        const key = email.toLowerCase();
+        const answers = (state.consents[key] ??= {});
+        for (const change of changes) answers[change.purpose] = { status: change.status, policyVersion: change.policyVersion, recordedAt: new Date().toISOString() };
+        return consentsFor(state.consents, email);
+      });
+    },
   };
 };
+
+function consentsFor(all: Record<string, Partial<Record<ConsentPurpose, { status: 'granted' | 'withdrawn'; policyVersion: string; recordedAt: string }>>>, email: string): Consent[] {
+  const answers = all[email.toLowerCase()] ?? {};
+  return CONSENT_PURPOSES.map((purpose) => ({ purpose, status: answers[purpose]?.status ?? null, policyVersion: answers[purpose]?.policyVersion ?? null, recordedAt: answers[purpose]?.recordedAt ?? null }));
+}

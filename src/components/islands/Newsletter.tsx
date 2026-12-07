@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { POLICY_VERSION } from '@/config/legal';
 import { translator, type Locale } from '@/i18n';
 import { footer } from '@/i18n/ns/footer';
 import { getApi, isApiError } from '@/lib/api';
@@ -27,7 +28,7 @@ export function Newsletter({ locale }: { locale: Locale }) {
         setState('sending');
         setError(null);
         try {
-          await getApi(locale).newsletter.subscribe(email);
+          await getApi(locale).newsletter.subscribe(email, POLICY_VERSION);
           setState('done');
         } catch (cause) {
           setState('idle');
