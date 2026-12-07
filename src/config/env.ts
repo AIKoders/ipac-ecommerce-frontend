@@ -3,15 +3,18 @@
  * server-only values (KPulse's key) are read where they are used, from
  * `astro:env/server`. The schema that validates these at build time is in
  * astro.config.ts.
+ *
+ * Each key is read literally: Vite inlines only the `PUBLIC_*` names it sees, so
+ * reading the whole object would ship every one of them (the Kart key included)
+ * to the browser even when no group uses Kart.
  */
-const raw = import.meta.env;
 
 export type AppEnv = 'production' | 'staging' | 'development';
 
 export const env = {
-  siteUrl: String(raw.PUBLIC_SITE_URL || 'http://localhost:4321').replace(/\/$/, ''),
-  appEnv: (['production', 'staging'].includes(String(raw.PUBLIC_APP_ENV)) ? raw.PUBLIC_APP_ENV : 'development') as AppEnv,
-  indexable: String(raw.PUBLIC_INDEXABLE) === 'true',
-  apiUrl: String(raw.PUBLIC_API_URL || '').replace(/\/$/, ''),
-  kartKey: String(raw.PUBLIC_KART_KEY || ''),
+  siteUrl: String(import.meta.env.PUBLIC_SITE_URL || 'http://localhost:4321').replace(/\/$/, ''),
+  appEnv: (['production', 'staging'].includes(String(import.meta.env.PUBLIC_APP_ENV)) ? import.meta.env.PUBLIC_APP_ENV : 'development') as AppEnv,
+  indexable: String(import.meta.env.PUBLIC_INDEXABLE) === 'true',
+  apiUrl: String(import.meta.env.PUBLIC_API_URL || '').replace(/\/$/, ''),
+  kartKey: String(import.meta.env.PUBLIC_KART_KEY || ''),
 } as const;
