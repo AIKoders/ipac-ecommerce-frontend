@@ -29,8 +29,19 @@ import { validatePlan } from './plan';
  * Refuses, at import, a plan the config check should already have stopped:
  * this runs in the bundle that was actually built, so it also catches a value
  * Vite inlined that astro.config.ts did not see. Pure, and it pulls in no adapter.
+ *
+ * The URL and key are read only when some group is on Kart: the six literals
+ * fold to `false` in an all-mock build, so the minifier drops the branch and
+ * the two values never reach the client chunk (this module is the public door).
  */
-const problems = validatePlan(PLAN, { PUBLIC_API_URL: import.meta.env.PUBLIC_API_URL, PUBLIC_KART_KEY: import.meta.env.PUBLIC_KART_KEY });
+const anyKart =
+  import.meta.env.PUBLIC_API_STORE === 'kart' ||
+  import.meta.env.PUBLIC_API_ACCOUNT === 'kart' ||
+  import.meta.env.PUBLIC_API_SHOP === 'kart' ||
+  import.meta.env.PUBLIC_API_ORDERS === 'kart' ||
+  import.meta.env.PUBLIC_API_CONTENT === 'kart' ||
+  import.meta.env.PUBLIC_API_FORMS === 'kart';
+const problems = validatePlan(PLAN, anyKart ? { PUBLIC_API_URL: import.meta.env.PUBLIC_API_URL, PUBLIC_KART_KEY: import.meta.env.PUBLIC_KART_KEY } : {});
 if (problems.length) throw new Error(`API plan: ${problems.join('; ')}`);
 
 const store = import.meta.env.PUBLIC_API_STORE === 'kart' ? kartStore : mockStore;

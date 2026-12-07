@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, envField, fontProviders } from 'astro/config';
 import { loadEnv } from 'vite';
 import { INLINE_SCRIPTS } from './src/config/inline-scripts';
+import { viteMode } from './src/config/vite-mode';
 import { GROUPS, readPlan, validatePlan, variable } from './src/lib/api/composition/plan';
 
 // Astro only exposes .env files to import.meta.env; the values below are read
@@ -21,10 +22,10 @@ for (const file of ['.env.local', '.env']) {
 // An impossible mock/Kart plan stops the dev server and the build here, naming
 // the variable, instead of failing later in a shopper's browser. It reads what
 // Vite will inline (loadEnv with the mode's .env files; it lets process.env win),
-// not just the two files above: `astro build` is production, everything else
-// (dev, check, sync) development.
-const viteMode = process.argv.includes('build') ? 'production' : 'development';
-const planEnv = { ...process.env, ...loadEnv(viteMode, process.cwd(), 'PUBLIC_') };
+// not just the two files above, in the mode Astro will run: `--mode` for build
+// and dev, production for build, sync and check (which runs sync, ignoring
+// `--mode`), development for dev.
+const planEnv = { ...process.env, ...loadEnv(viteMode(process.argv), process.cwd(), 'PUBLIC_') };
 const planProblems = validatePlan(readPlan(planEnv), planEnv);
 if (planProblems.length) throw new Error(`API plan: ${planProblems.join('; ')}`);
 
