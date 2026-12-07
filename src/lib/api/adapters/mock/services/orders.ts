@@ -18,7 +18,7 @@ import { LATENCY, wait } from '../latency';
 import { totalsFor } from '../rules/fulfillment';
 import { mutate, randomId, readState, type StoredLine, type StoredOrder, type StoredSubscription } from '../state/storage';
 
-export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, requireCustomer, findOrder, findSubscription }: MockContext, { detached = false }: { detached?: boolean } = {}): OrdersPort => ({
+export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, requireCustomer, findOrder, findSubscription, stripRecurring }: MockContext, { detached = false }: { detached?: boolean } = {}): OrdersPort => ({
   async placeOrder(input) {
     await wait(LATENCY.order);
     return mutate((state) => {
@@ -26,6 +26,7 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
       const email = (detached ? undefined : state.customer?.email) ?? input.email?.trim() ?? '';
       if (!EMAIL.test(email)) throw ApiError.invalid([{ field: 'email', code: 'email', message: 'Enter a valid email address.' }]);
 
+      if (detached) stripRecurring(state);
       state.fulfillmentMethod = input.fulfillmentMethod;
       const lines = state.cart.map((line) => ({ ...line }));
       const { raw } = totalsFor(priceLines(lines), input.fulfillmentMethod);

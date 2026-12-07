@@ -8,14 +8,16 @@ import { lineKey, type MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 import { mutate, readState } from '../state/storage';
 
-export const cartService = ({ toCart, addToState }: MockContext): CartPort => ({
+export const cartService = ({ toCart, addToState, stripRecurring }: MockContext, { detached = false }: { detached?: boolean } = {}): CartPort => ({
   async get() {
-    return toCart(readState());
+    // Detached: stale recurring lines are rewritten in storage, so placing the order sees them as one-time too.
+    return detached ? mutate((state) => (stripRecurring(state), toCart(state))) : toCart(readState());
   },
   async addLines(lines) {
     await wait(LATENCY.write);
     return mutate((state) => {
-      addToState(state, lines);
+      addToState(state, detached ? lines.map((line) => ({ ...line, intervalWeeks: null })) : lines);
+      if (detached) stripRecurring(state);
       return toCart(state);
     });
   },

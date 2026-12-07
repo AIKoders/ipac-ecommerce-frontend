@@ -61,7 +61,7 @@ export function Details({ locale, customer, billing }: { locale: Locale; custome
           {billing?.terms && (
             <label class="fld">
               {t('paymentTerms')}
-              <input type="text" value={t('termsValue')} readOnly />
+              <input type="text" value={billing.card ? t('termsValue', { days: billing.terms.netDays }) : t('termsValueNoCard', { days: billing.terms.netDays })} readOnly />
             </label>
           )}
         </div>
@@ -99,11 +99,11 @@ export function Details({ locale, customer, billing }: { locale: Locale; custome
                 </p>
               )}
             </div>
-            <div class="seg" role="group" aria-label={t('emailOffers')}>
-              <button class={offers ? 'on' : undefined} type="button" aria-pressed={offers} disabled={saving} onClick={() => void chooseOffers(true)}>
+            <div class="seg" role="group" aria-label={t('emailOffers')} aria-busy={saving}>
+              <button class={offers ? 'on' : undefined} type="button" aria-pressed={offers} aria-disabled={saving} onClick={() => void chooseOffers(true)}>
                 {t('on')}
               </button>
-              <button class={offers ? undefined : 'on'} type="button" aria-pressed={!offers} disabled={saving} onClick={() => void chooseOffers(false)}>
+              <button class={offers ? undefined : 'on'} type="button" aria-pressed={!offers} aria-disabled={saving} onClick={() => void chooseOffers(false)}>
                 {t('off')}
               </button>
             </div>

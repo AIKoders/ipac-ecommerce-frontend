@@ -54,7 +54,8 @@ const forms = import.meta.env.PUBLIC_API_FORMS === 'kart' ? kartForms : mockForm
 export const compose = (locale: Locale): StorefrontApi => ({
   ...store.create(locale),
   ...account.create(locale),
-  ...shop.create(locale),
+  // Same literal as orders below: with the account on Kart the mock cart treats every line as one-time.
+  ...shop.create(locale, { detached: import.meta.env.PUBLIC_API_ACCOUNT === 'kart' }),
   // The mock keeps no customer of its own while the account is on Kart (see mock/services/orders.ts); a literal, like the picks above.
   ...orders.create(locale, { detached: import.meta.env.PUBLIC_API_ACCOUNT === 'kart' }),
   ...content.create(locale),
