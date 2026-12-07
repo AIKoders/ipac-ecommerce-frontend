@@ -63,6 +63,8 @@ export interface KartClientConfig {
   cartToken?: () => string | null;
   /** Server only: passed through so a Kart log line can be tied to the storefront's. */
   requestId?: string;
+  /** Server only: headers a server key adds (the declared shopper IP). Never set for a browser client. */
+  extraHeaders?: Record<string, string>;
 }
 
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -101,6 +103,7 @@ export function createKartClient(config: KartClientConfig): KartClient {
     if (options.body !== undefined) headers['Content-Type'] = 'application/json';
     if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey;
     if (config.requestId) headers['X-Request-Id'] = config.requestId;
+    Object.assign(headers, config.extraHeaders);
 
     const timeout = AbortSignal.timeout(timeoutMs);
     const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;

@@ -6,8 +6,8 @@
  *   the browser sends it to the refresh routes and nowhere else;
  * - access token: the same attributes, a few seconds shorter than the token
  *   itself. It exists only so a page load inside the token's life does not
- *   rotate the single-use refresh token (Kart has no grace window, so two
- *   quick navigations or tabs would burn it); the value is `<expiresAtMs>:<token>`;
+ *   rotate the single-use refresh token (Kart's 60 s replay window only
+ *   forgives one lost answer or a second tab, so every needless rotation still risks it); the value is `<expiresAtMs>:<token>`;
  * - customer: the same attributes and Max-Age as the access cookie, holding the
  *   customer (id, first name, company, email) as versioned base64url JSON. It
  *   replaces `GET /me` on every page load: a cached access token comes with
