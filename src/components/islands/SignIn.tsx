@@ -4,11 +4,12 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { auth } from '@/i18n/ns/auth';
 import { common } from '@/i18n/ns/common';
-import { apiPlan, getApi, isApiError } from '@/lib/api';
+import { apiPlan, getApi } from '@/lib/api';
 import { boot } from '@/stores/boot';
 import { loadCart } from '@/stores/cart';
-import { $session } from '@/stores/session';
+import { $session, isUnavailable } from '@/stores/session';
 import { withLoader } from '@/stores/ui';
+import { RESEND_SECONDS, resendDelay, signInError, type SignInStep } from './sign-in-errors';
 
 /**
  * The sign-in card. Shoppers have no passwords: the first step emails a
@@ -38,6 +39,12 @@ export function SignIn({ locale }: { locale: Locale }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resent, setResent] = useState(false);
+  /** Seconds until a new code may be asked for. Only ever set from a browser handler, so the server render shows no counter. */
+  const [resendIn, setResendIn] = useState(0);
+  /** The countdown is a 429 hold (Kart refused), not the usual wait after a code was sent: only the hold blocks asking again from the email step. */
+  const [held, setHeld] = useState(false);
+  /** The countdown just ended: announced once in the status line, cleared by the next request. */
+  const [ready, setReady] = useState(false);
   /** The input of the step on screen. */
   const field = useRef<HTMLInputElement>(null);
   const changedStep = useRef(false);
@@ -48,8 +55,30 @@ export function SignIn({ locale }: { locale: Locale }) {
 
   // Someone who is already signed in has nothing to do here.
   useEffect(() => {
-    if (session && !signedInHere.current) window.location.replace(to('/account'));
+    if (session && !isUnavailable(session) && !signedInHere.current) window.location.replace(to('/account'));
   }, [session]);
+
+  const counting = resendIn > 0;
+  const wasCounting = useRef(false);
+  /** `held` as of the render that saw the countdown end: the effect below clears it before it can be read. */
+  const heldRef = useRef(false);
+  heldRef.current = held;
+  useEffect(() => {
+    if (!counting) {
+      // Only an actual end of a countdown is news; the first render, with nothing counted, is not.
+      if (wasCounting.current) {
+        wasCounting.current = false;
+        const wasHold = heldRef.current;
+        setHeld(false);
+        // Only the end of a 429 hold is announced; the usual wait after a code was sent has nothing to say.
+        if (wasHold) setReady(true);
+      }
+      return;
+    }
+    wasCounting.current = true;
+    const timer = setInterval(() => setResendIn((left) => Math.max(0, left - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [counting]);
 
   // Moving between the steps puts the cursor in the field that just appeared (not on first load).
   useEffect(() => {
@@ -63,9 +92,21 @@ export function SignIn({ locale }: { locale: Locale }) {
     field.current?.focus();
   }
 
+  /** Words a refusal in the page locale and, for a 429, holds back the next code for as long as Kart asks. */
+  function refuse(cause: unknown, step: SignInStep): string {
+    const { ns, key, retryAfter } = signInError(cause, step);
+    if (key === 'codeLocked' || key === 'tooManyAttempts') {
+      setResendIn(resendDelay(retryAfter));
+      setHeld(true);
+      setReady(false);
+    }
+    return ns === 'auth' ? t(key as Parameters<typeof t>[0]) : tc(key as Parameters<typeof tc>[0]);
+  }
+
   async function requestCode(event: Event): Promise<void> {
     event.preventDefault();
-    if (busy) return;
+    // aria-disabled keeps focus on the button but does not stop a click or Enter, so the guard lives here.
+    if (busy || (counting && held)) return;
     setBusy(true);
     setError(null);
     try {
@@ -73,9 +114,11 @@ export function SignIn({ locale }: { locale: Locale }) {
       changedStep.current = true;
       setCode('');
       setResent(false);
+      setReady(false);
+      setResendIn(RESEND_SECONDS);
       setStep('code');
     } catch (cause) {
-      fail(isApiError(cause) && cause.code === 'invalid' ? tc('invalidEmail') : tc('genericError'));
+      fail(refuse(cause, 'request'));
     } finally {
       setBusy(false);
     }
@@ -99,20 +142,22 @@ export function SignIn({ locale }: { locale: Locale }) {
       window.location.replace(nextPath() ?? to('/account'));
     } catch (cause) {
       setBusy(false);
-      fail(isApiError(cause) && cause.code === 'invalid' ? t('invalidCode') : tc('genericError'));
+      fail(refuse(cause, 'verify'));
     }
   }
 
   async function resend(): Promise<void> {
-    if (busy) return;
+    if (busy || counting) return;
     setBusy(true);
     setError(null);
     setResent(false);
+    setReady(false);
     try {
       await api.auth.requestCode(address);
       setResent(true);
-    } catch {
-      setError(tc('genericError'));
+      setResendIn(RESEND_SECONDS);
+    } catch (cause) {
+      setError(refuse(cause, 'request'));
     } finally {
       setBusy(false);
     }
@@ -144,9 +189,13 @@ export function SignIn({ locale }: { locale: Locale }) {
             </label>
             {errorLine}
           </div>
-          <button class="btn full" type="submit" disabled={busy}>
-            {busy ? t('sending') : t('continue')}
+          <button class="btn full" type="submit" aria-disabled={busy || (counting && held)}>
+            {busy ? t('sending') : counting && held ? t('resendIn', { seconds: resendIn }) : t('continue')}
           </button>
+          {/* Always in the page so the end of a hold is announced when its text arrives. */}
+          <p class={ready ? 'fine' : 'sr'} role="status">
+            {ready ? t('resendReady') : ''}
+          </p>
         </form>
       ) : (
         <form key="code" class="flex flex-col gap-4" method="post" noValidate onSubmit={verify}>
@@ -160,20 +209,20 @@ export function SignIn({ locale }: { locale: Locale }) {
             </label>
             {errorLine}
           </div>
-          <button class="btn full" type="submit" disabled={busy}>
+          <button class="btn full" type="submit" aria-disabled={busy}>
             {t('verify')}
           </button>
           <div class="sp flex-wrap">
             <button class="lnk text-[14px]" type="button" onClick={changeEmail}>
               {t('changeEmail')}
             </button>
-            <button class="lnk text-[14px]" type="button" onClick={() => void resend()}>
-              {t('resend')}
+            <button class="lnk text-[14px] aria-disabled:cursor-default aria-disabled:no-underline aria-disabled:opacity-60" type="button" aria-disabled={counting} onClick={() => void resend()}>
+              {counting ? t('resendIn', { seconds: resendIn }) : t('resend')}
             </button>
           </div>
           {/* Always in the page so the confirmation is announced when its text arrives. */}
-          <p class={resent ? 'fine' : 'sr'} role="status">
-            {resent ? t('resent') : ''}
+          <p class={resent || ready ? 'fine' : 'sr'} role="status">
+            {ready ? t('resendReady') : resent ? t('resent') : ''}
           </p>
         </form>
       )}

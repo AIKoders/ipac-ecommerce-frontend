@@ -10,13 +10,14 @@ import { getApi, isApiError, type AccountOverview, type BillingProfile, type Inv
 import { formatMoney, formatShortDate } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart } from '@/stores/cart';
-import { $session, signOut } from '@/stores/session';
+import { $session, isUnavailable, signOut } from '@/stores/session';
 import { Billing } from './account/Billing';
 import { Details } from './account/Details';
 import { isTab, type AccountActions, type Tab } from './account/model';
 import { Orders } from './account/Orders';
 import { Overview } from './account/Overview';
 import { Recurring } from './account/Recurring';
+import { SessionRetry } from './SessionRetry';
 import { intervalLabel } from './shared';
 
 /**
@@ -203,6 +204,17 @@ export function AccountPage({ locale, intervals }: Props) {
       leaving.current = false;
       setFailed(true);
     }
+  }
+
+  // Kart could not be reached: the shopper is still signed in, so nothing redirects and nothing signs out.
+  if (tab !== null && isUnavailable(session)) {
+    return (
+      <main id="main" class="page">
+        <div class="wrap">
+          <SessionRetry locale={locale} />
+        </div>
+      </main>
+    );
   }
 
   if (tab === null || !customer) {

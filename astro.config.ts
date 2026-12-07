@@ -73,7 +73,7 @@ const sha256 = (source: string) => `sha256-${createHash('sha256').update(source)
 export default defineConfig({
   site: SITE,
   output: 'static',
-  adapter: vercel({ webAnalytics: { enabled: false } }),
+  adapter: vercel({ maxDuration: 25, webAnalytics: { enabled: false } }),
   integrations: [preact()],
   trailingSlash: 'never',
   build: {

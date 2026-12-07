@@ -8,8 +8,9 @@ import { getApi, isApiError, type Cart, type CheckoutOptions, type FulfillmentMe
 import { formatMoney, formatWeekday } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart, loadCart, setFulfillment } from '@/stores/cart';
-import { $session, loadSession } from '@/stores/session';
+import { $session, isUnavailable, loadSession } from '@/stores/session';
 import { withLoader } from '@/stores/ui';
+import { SessionRetry } from './SessionRetry';
 import { Img, TotalsRows, useMounted } from './shared';
 
 const DELIVERY = {
@@ -106,6 +107,9 @@ export function CheckoutPage({ locale }: { locale: Locale }) {
 
   if (!mounted || !cart || session === undefined) return pending;
 
+  // Kart could not restore the session: the shopper may well be signed in, so the guest form (and its sign-in offer) would be wrong.
+  if (isUnavailable(session)) return <SessionRetry locale={locale} heading="h2" />;
+
   if (cart.lines.length === 0) {
     return (
       <div class="empty">
@@ -177,7 +181,7 @@ export function CheckoutPage({ locale }: { locale: Locale }) {
     try {
       const order = await withLoader(t('placing'), () => getApi(locale).orders.placeOrder(input));
       idempotencyKey.current = null;
-      setPlaced({ cart, session: session ?? null });
+      setPlaced({ cart, session: session && !isUnavailable(session) ? session : null });
       // The order exists whatever happens to these two; the confirmation page loads them again.
       await Promise.allSettled([loadCart(locale), loadSession(locale)]);
       window.location.assign(`${to('/checkout/confirmation')}?order=${encodeURIComponent(order.number)}`);

@@ -8,6 +8,11 @@
  *   itself. It exists only so a page load inside the token's life does not
  *   rotate the single-use refresh token (Kart has no grace window, so two
  *   quick navigations or tabs would burn it); the value is `<expiresAtMs>:<token>`;
+ * - customer: the same attributes and Max-Age as the access cookie, holding the
+ *   customer (id, first name, company, email) as versioned base64url JSON. It
+ *   replaces `GET /me` on every page load: a cached access token comes with
+ *   its customer, so a page view inside the token's life never reaches Kart.
+ *   Never logged;
  * - hint: a non-secret `ipac_signed_in=1` the page can read, so a visitor who
  *   never signed in costs no refresh call;
  * - guest cart token: HttpOnly, scoped to `/api`. Phase 0 only reads and clears
@@ -18,6 +23,8 @@
  * A deletion repeats the attributes of the set: a browser ignores the removal
  * of a `__Secure-` cookie that does not say `Secure`.
  */
+
+import type { Customer } from '../../../domain';
 
 export interface CookieOptions {
   httpOnly?: boolean;
@@ -51,6 +58,7 @@ export function cookieNames(dev: boolean) {
   return {
     refresh: dev ? 'ipac_rt' : '__Secure-ipac_rt',
     access: dev ? 'ipac_at' : '__Secure-ipac_at',
+    customer: dev ? 'ipac_cu' : '__Secure-ipac_cu',
     hint: 'ipac_signed_in',
     guestCart: dev ? 'ipac_ct' : '__Secure-ipac_ct',
   };
@@ -90,10 +98,77 @@ export function readAccessToken(jar: CookieJar, env: CookieEnv = {}): { token: s
   return token && expiresIn > ACCESS_MARGIN_SECONDS ? { token, expiresIn } : null;
 }
 
-/** Drops the cached access token so the next refresh goes to Kart (the one it holds was refused). */
+/** Bump when the shape changes: an older value then reads as absent and the next refresh rewrites it. */
+const CUSTOMER_VERSION = 1;
+
+const encode = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+
+/** Browsers drop a cookie whose name plus value passes 4096 bytes; stay under it with room for the attributes. */
+const COOKIE_MAX_BYTES = 4000;
+
+/**
+ * The `sub` claim of an access token (Kart sets it to the customer id,
+ * `app/core/shopper_tokens.py`). Decoded without verifying anything: this only
+ * checks that two cookies belong together, Kart still verifies the token.
+ */
+function subjectOf(token: string): string | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const payload: unknown = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'));
+    const sub = payload && typeof payload === 'object' ? (payload as { sub?: unknown }).sub : null;
+    return typeof sub === 'string' ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Stored beside the access token with the same life; skipped when that token is not cached, since the pair is only ever read together. */
+export function setCustomer(jar: CookieJar, customer: Customer, expiresInSeconds: number, env: CookieEnv = {}): void {
+  const dev = isDev(env);
+  const maxAge = Math.floor(expiresInSeconds) - ACCESS_MARGIN_SECONDS;
+  if (maxAge < 1) {
+    clearCustomer(jar, env);
+    return;
+  }
+  const value = encode({ v: CUSTOMER_VERSION, id: customer.id, firstName: customer.firstName, company: customer.company, email: customer.email });
+  const name = cookieNames(dev).customer;
+  // Too big to travel: no cache (and no stale one), so every load rotates instead of the browser silently dropping a half-set pair.
+  if (Buffer.byteLength(name) + Buffer.byteLength(value) > COOKIE_MAX_BYTES) {
+    clearCustomer(jar, env);
+    return;
+  }
+  jar.set(name, value, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH, maxAge });
+}
+
+/** The cached customer, or null when absent, malformed, from another version, incomplete or not the owner of the cached access token (a mismatch forces a rotation). */
+export function readCustomer(jar: CookieJar, env: CookieEnv = {}): Customer | null {
+  const raw = jar.get(cookieNames(isDev(env)).customer)?.value;
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    if (!value || typeof value !== 'object') return null;
+    const { v, id, firstName, company, email } = value as Record<string, unknown>;
+    if (v !== CUSTOMER_VERSION || typeof id !== 'string' || typeof firstName !== 'string' || typeof email !== 'string') return null;
+    if (company !== null && typeof company !== 'string') return null;
+    const access = readAccessToken(jar, env);
+    if (!access || subjectOf(access.token) !== id) return null;
+    return { id, firstName, company, email };
+  } catch {
+    return null;
+  }
+}
+
+export function clearCustomer(jar: CookieJar, env: CookieEnv = {}): void {
+  const dev = isDev(env);
+  jar.delete(cookieNames(dev).customer, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH });
+}
+
+/** Drops the cached access token (and its customer) so the next refresh goes to Kart (the one it holds was refused). */
 export function clearAccessToken(jar: CookieJar, env: CookieEnv = {}): void {
   const dev = isDev(env);
   jar.delete(cookieNames(dev).access, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH });
+  clearCustomer(jar, env);
 }
 
 export const readRefreshToken = (jar: CookieJar, env: CookieEnv = {}): string | null => jar.get(cookieNames(isDev(env)).refresh)?.value || null;
