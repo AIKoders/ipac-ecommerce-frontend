@@ -5,14 +5,13 @@
  */
 import { addDays, nextBusinessDay } from '@/lib/format';
 import { ApiError } from '../../../domain';
-import { store } from '../catalog-data';
 import type { OrdersPort } from '../../../ports/orders';
 import { DAY, EMAIL, daysFromNow, type MockContext } from '../context';
 import { LATENCY, wait } from '../latency';
 import { totalsFor } from '../rules/fulfillment';
 import { mutate, randomId, readState, type StoredLine, type StoredOrder, type StoredSubscription } from '../state/storage';
 
-export const ordersService = ({ priceLines, toOrder, toSubscription, requireCustomer, findOrder, findSubscription }: MockContext): OrdersPort => ({
+export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, requireCustomer, findOrder, findSubscription }: MockContext): OrdersPort => ({
   async placeOrder(input) {
     await wait(LATENCY.order);
     return mutate((state) => {
@@ -68,6 +67,10 @@ export const ordersService = ({ priceLines, toOrder, toSubscription, requireCust
     return toOrder(findOrder(readState(), number));
   },
 
+  async getRecurringPolicy() {
+    return catalog.recurringPolicy();
+  },
+
   async listOrders(filter) {
     await wait(LATENCY.read);
     const state = readState();
@@ -87,7 +90,7 @@ export const ordersService = ({ priceLines, toOrder, toSubscription, requireCust
     return mutate((state) => {
       requireCustomer(state);
       const order = findOrder(state, orderId);
-      const intervalWeeks = store.recurring.defaultIntervalWeeks;
+      const intervalWeeks = catalog.recurringPolicy().defaultIntervalWeeks;
       const subscription: StoredSubscription = {
         id: randomId('sub'),
         number: `R-${720 + state.subscriptions.length}`,

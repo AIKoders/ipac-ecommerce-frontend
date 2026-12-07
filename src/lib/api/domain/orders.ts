@@ -40,3 +40,10 @@ export interface Order {
   /** Placed without an account. */
   guest: boolean;
 }
+
+/** The recurring-delivery offer. A backend without one answers null and the storefront hides recurring. */
+export interface RecurringPolicy {
+  discountPercent: number;
+  intervalWeeks: number[];
+  defaultIntervalWeeks: number;
+}

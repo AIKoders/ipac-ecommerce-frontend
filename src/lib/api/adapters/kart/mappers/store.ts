@@ -1,8 +1,7 @@
 /**
- * The channel's public info into `StoreSettings`. Kart has no source yet for
- * the free-delivery threshold, the recurring policy or the service area, so
- * they map to neutral values until Kart exposes them; the store group is not
- * ready to switch to Kart before they do.
+ * The channel's public info into `StoreSettings`. Anything the business has
+ * not filled in stays null: there are no neutral stand-ins, so a page can tell
+ * "not set" from a value.
  */
 import type { Address, StoreSettings } from '../../../domain';
 import type { KartChannel } from '../types/store';
@@ -31,9 +30,6 @@ export function toSettings(channel: KartChannel): StoreSettings {
     name: channel.store_name,
     legalName: channel.legal_name ?? channel.store_name,
     currency: channel.currency,
-    serviceArea: text(fields['store.service_area']) ?? '',
-    freeDeliveryThreshold: { amount: 0, currency: channel.currency },
-    recurring: { discountPercent: 0, intervalWeeks: [], defaultIntervalWeeks: 0 },
     contact: { phone: text(fields['store.phone']), email: text(fields['store.email']), address: toAddress(fields['store.address']) },
     social: { facebook: text(fields['store.social_facebook']), instagram: text(fields['store.social_instagram']) },
   };

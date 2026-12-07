@@ -17,6 +17,11 @@ export interface CheckoutOptions {
   payment: PaymentMethod[];
 }
 
+/** Null threshold means the backend offers no free-delivery promo. */
+export interface DeliveryPolicy {
+  freeDeliveryThreshold: Money | null;
+}
+
 export interface PlaceOrderInput {
   /** Required for guests; signed-in customers use the account's. */
   email?: string;

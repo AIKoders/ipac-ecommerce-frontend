@@ -24,7 +24,7 @@ export async function getStaticPaths() {
 
 const locale = localeFromParam(Astro.params.lang);
 const api = getApi(locale);
-const [product, settings] = await Promise.all([api.catalog.getProduct(Astro.params.handle), api.store.getSettings()]);
+const [product, recurring] = await Promise.all([api.catalog.getProduct(Astro.params.handle), api.orders.getRecurringPolicy()]);
 const t = translator(productMessages, locale);
 const tc = translator(common, locale);
 const ts = translator(seo, locale);
@@ -35,7 +35,7 @@ const starWidth = `width: ${(product.rating.average / 5) * 100}%`;
 const specifications = [{ label: t('sku'), value: product.sku }, { label: t('soldAs'), value: product.unitLabel }, ...product.specifications];
 // Islands serialize their props into the page: give each only what it renders.
 const { features: _features, specifications: _specifications, variants, optionName, frequentlyBoughtWith, related, ...summary } = product;
-const purchase = { locale, product: { handle: product.handle, title: product.title, unitLabel: product.unitLabel, image: product.image, price: product.price, optionName, variants }, recurring: settings.recurring };
+const purchase = { locale, product: { handle: product.handle, title: product.title, unitLabel: product.unitLabel, image: product.image, price: product.price, optionName, variants }, recurring };
 /** Sample reviews of the prototype, shown until the catalog has real ones. */
 const reviews = [
   { title: t('rev1Title'), body: t('rev1Body'), width: 'width: 100%' },

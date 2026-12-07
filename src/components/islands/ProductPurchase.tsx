@@ -19,7 +19,8 @@ import { Img, Stepper, intervalLabel, useMounted } from './shared';
 interface Props {
   locale: Locale;
   product: PurchasableProduct;
-  recurring: RecurringPolicy;
+  /** Null when the backend has no recurring offer: the selector is hidden and every line is one-time. */
+  recurring: RecurringPolicy | null;
 }
 
 const TIER_LABELS = ['tier1', 'tier2', 'tier3'] as const;
@@ -109,30 +110,32 @@ export function BuyPanel(props: Props) {
         <Icon name="check" />
         {t('inStock')}
       </span>
-      <div class="choice">
-        <button class={view.recurring ? 'mode' : 'mode on'} type="button" aria-pressed={!view.recurring} onClick={() => updatePurchase({ mode: 'once' })}>
-          <span class="radio" />
-          <span>
-            <b>{t('oneTime')}</b>
-          </span>
-        </button>
-        <button class={view.recurring ? 'mode on' : 'mode'} type="button" aria-pressed={view.recurring} onClick={() => updatePurchase({ mode: 'recurring' })}>
-          <span class="radio" />
-          <span>
-            <b>{t('recurring')}</b>
-            {t('recurringNote')}
-          </span>
-        </button>
-        {view.recurring && (
-          <div class="row-c" role="group" aria-label={tc('every', { interval: '' }).trim()}>
-            {recurring.intervalWeeks.map((weeks) => (
-              <button key={weeks} class={purchase.intervalWeeks === weeks ? 'pill on' : 'pill'} type="button" aria-pressed={purchase.intervalWeeks === weeks} onClick={() => updatePurchase({ intervalWeeks: weeks })}>
-                {tc('every', { interval: intervalLabel(locale, weeks) })}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {recurring && (
+        <div class="choice">
+          <button class={view.recurring ? 'mode' : 'mode on'} type="button" aria-pressed={!view.recurring} onClick={() => updatePurchase({ mode: 'once' })}>
+            <span class="radio" />
+            <span>
+              <b>{t('oneTime')}</b>
+            </span>
+          </button>
+          <button class={view.recurring ? 'mode on' : 'mode'} type="button" aria-pressed={view.recurring} onClick={() => updatePurchase({ mode: 'recurring' })}>
+            <span class="radio" />
+            <span>
+              <b>{t('recurring')}</b>
+              {t('recurringNote')}
+            </span>
+          </button>
+          {view.recurring && (
+            <div class="row-c" role="group" aria-label={tc('every', { interval: '' }).trim()}>
+              {recurring.intervalWeeks.map((weeks) => (
+                <button key={weeks} class={purchase.intervalWeeks === weeks ? 'pill on' : 'pill'} type="button" aria-pressed={purchase.intervalWeeks === weeks} onClick={() => updatePurchase({ intervalWeeks: weeks })}>
+                  {tc('every', { interval: intervalLabel(locale, weeks) })}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div class="sp">
         <Stepper locale={locale} quantity={purchase.quantity} min={1} onChange={(quantity) => updatePurchase({ quantity })} />
         <span class="unit">

@@ -1,6 +1,7 @@
 import { env } from '@/config/env';
 import { site } from '@/config/site';
-import { defaultLocale, localizePath, locales, type Locale } from '@/i18n';
+import { defaultLocale, localizePath, locales, translator, type Locale } from '@/i18n';
+import { common } from '@/i18n/ns/common';
 import type { PostSummary, Product, StoreSettings } from '@/lib/api';
 
 /** Absolute URL of a locale-free path in one locale. */
@@ -34,7 +35,7 @@ export function siteGraph(locale: Locale, settings: StoreSettings, description: 
     url: env.siteUrl,
     logo: assetUrl('/icon-512.png'),
     description,
-    areaServed: settings.serviceArea,
+    areaServed: translator(common, locale)('serviceArea'),
     ...(sameAs.length ? { sameAs } : {}),
     ...(settings.contact.phone ? { telephone: settings.contact.phone } : {}),
     ...(settings.contact.email ? { email: settings.contact.email } : {}),

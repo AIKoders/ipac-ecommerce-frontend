@@ -1,5 +1,3 @@
-import type { Money } from './common';
-
 /** Channel-level settings and the shapes that belong to the business itself. */
 
 export interface Address {
@@ -11,20 +9,11 @@ export interface Address {
   country: string;
 }
 
-export interface RecurringPolicy {
-  discountPercent: number;
-  intervalWeeks: number[];
-  defaultIntervalWeeks: number;
-}
-
-/** Channel-level settings every page may need. Contact fields are null until the business fills them in. */
+/** Channel-level identity every page may need. Contact fields are null until the business fills them in. The delivery threshold and the recurring policy live on the checkout and orders ports. */
 export interface StoreSettings {
   name: string;
   legalName: string;
   currency: string;
-  serviceArea: string;
-  freeDeliveryThreshold: Money;
-  recurring: RecurringPolicy;
   contact: {
     phone: string | null;
     email: string | null;

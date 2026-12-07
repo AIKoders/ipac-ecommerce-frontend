@@ -11,10 +11,10 @@ export const getStaticPaths = localeStaticPaths;
 
 const locale = localeFromParam(Astro.params.lang);
 const ts = translator(seo, locale);
-// The schedules a recurring order can be moved to are a store setting, known at build time.
-const settings = await getApi(locale).store.getSettings();
+// The schedules a recurring order can be moved to come from the orders port, known at build time; none when the backend has no recurring offer.
+const recurring = await getApi(locale).orders.getRecurringPolicy();
 ---
 
 <BaseLayout locale={locale} title={ts('accountTitle')} description={ts('signInDescription')} path="/account" noindex>
-  <AccountPage client:load locale={locale} intervals={settings.recurring.intervalWeeks} />
+  <AccountPage client:load locale={locale} intervals={recurring?.intervalWeeks ?? []} />
 </BaseLayout>
