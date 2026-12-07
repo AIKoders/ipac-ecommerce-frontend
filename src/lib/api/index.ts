@@ -1,6 +1,6 @@
 import type { Locale } from '@/i18n';
 import type { StorefrontApi } from './contracts';
-import { createHttpApi } from './http';
+import { createKartApi } from './adapters/kart';
 import { createMockApi } from './adapters/mock';
 
 /**
@@ -18,7 +18,7 @@ const instances = new Map<Locale, StorefrontApi>();
 // Read straight from import.meta.env so the bundler sees a constant: the
 // adapter that is not selected (and, for the mock, its fixtures) is left out
 // of the build.
-const createApi = import.meta.env.PUBLIC_API_MODE === 'http' ? createHttpApi : createMockApi;
+const createApi = import.meta.env.PUBLIC_API_MODE === 'http' ? createKartApi : createMockApi;
 
 export function getApi(locale: Locale): StorefrontApi {
   let api = instances.get(locale);
