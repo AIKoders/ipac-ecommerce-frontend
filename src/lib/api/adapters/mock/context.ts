@@ -81,6 +81,22 @@ function build(locale: Locale) {
     }
   }
 
+  /**
+   * Detached mode offers no recurring schedule, so every cart line is one-time.
+   * Lines an earlier mock session left in storage are rewritten (and merged with
+   * the one-time line of the same variant), so no discount or recurring flag survives.
+   */
+  function stripRecurring(state: MockState): void {
+    if (state.cart.every((line) => line.intervalWeeks === null)) return;
+    const merged: StoredLine[] = [];
+    for (const line of state.cart) {
+      const existing = merged.find((candidate) => candidate.variantId === line.variantId);
+      if (existing) existing.quantity += line.quantity;
+      else merged.push({ ...line, intervalWeeks: null });
+    }
+    state.cart = merged;
+  }
+
   // ----------------------------------------------------------------- orders
 
   function toOrder(stored: StoredOrder): Order {
@@ -206,6 +222,7 @@ function build(locale: Locale) {
     priceLines,
     toCart,
     addToState,
+    stripRecurring,
     toOrder,
     toSubscription,
     seed,

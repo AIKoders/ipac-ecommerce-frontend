@@ -1,16 +1,19 @@
 /**
- * The Kart adapter's account port: the shopper's overview, invoices and
- * billing over Kart's store routes, mapped into the domain model.
+ * The Kart adapter's account port. Overview, invoices and billing have no Kart
+ * route yet, so they answer honest empty values without a request; consents
+ * are the one account call that reaches Kart.
  */
 import type { AccountPort } from '../../../ports/account';
-import type { AccountOverview, BillingProfile, Invoice } from '../../../domain';
-import { adapt } from '../mappers/legacy';
+import { EMPTY_BILLING, EMPTY_INVOICES, EMPTY_OVERVIEW } from '../mappers/account';
+import { toConsents, toConsentsChange } from '../mappers/consents';
 import { ROUTES } from '../routes';
 import type { KartContext } from '../context';
-import type { KartList } from '../transport/client';
+import type { KartConsents } from '../types/consents';
 
-export const accountService = ({ kart }: KartContext): AccountPort => ({
-  getOverview: async () => adapt.resource<AccountOverview>(await kart.request(ROUTES.overview)),
-  listInvoices: async () => adapt.page<Invoice>(await kart.request<KartList<unknown>>(ROUTES.invoices)).items,
-  getBilling: async () => adapt.resource<BillingProfile>(await kart.request(ROUTES.billing)),
+export const accountService = ({ kart }: Pick<KartContext, 'kart'>): AccountPort => ({
+  getOverview: async () => structuredClone(EMPTY_OVERVIEW),
+  listInvoices: async () => [...EMPTY_INVOICES],
+  getBilling: async () => structuredClone(EMPTY_BILLING),
+  getConsents: async () => toConsents(await kart.request<KartConsents>(ROUTES.meConsents)),
+  updateConsents: async (changes) => toConsents(await kart.request<KartConsents>(ROUTES.meConsents, { method: 'PUT', body: toConsentsChange(changes) })),
 });

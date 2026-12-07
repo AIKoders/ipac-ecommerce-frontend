@@ -1,15 +1,45 @@
+import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '@/components/ui/Icon';
 import { locales, localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import { apiPlan, type Customer } from '@/lib/api';
+import { apiPlan, getApi, type BillingProfile, type Customer } from '@/lib/api';
+import { loadEmailOffers, saveEmailOffers, type EmailOffers } from './email-offers';
 
 const LANGUAGE_NAME = { en: 'english', es: 'spanish' } as const;
 
-/** Account details, read-only, and the shopper's preferences. */
-export function Details({ locale, customer }: { locale: Locale; customer: Customer }) {
+/** Account details, read-only, and the shopper's preferences. `billing` is null until it loads; payment terms show only when the backend has some. */
+export function Details({ locale, customer, billing }: { locale: Locale; customer: Customer; billing: BillingProfile | null }) {
   const t = translator(account, locale);
   const tc = translator(common, locale);
+  const [offers, setOffers] = useState<EmailOffers | 'loading'>('loading');
+  const [saving, setSaving] = useState(false);
+  const [offersFailed, setOffersFailed] = useState(false);
+  const api = getApi(locale);
+
+  // Consent lives in the backend, so the row appears once it has been read in the browser.
+  useEffect(() => {
+    let current = true;
+    void loadEmailOffers(api.account).then((state) => current && setOffers(state));
+    return () => {
+      current = false;
+    };
+  }, [customer.id]);
+
+  async function chooseOffers(on: boolean) {
+    if (saving || offers === 'loading' || offers === 'hidden' || offers === on) return;
+    const previous = offers;
+    setOffers(on);
+    setOffersFailed(false);
+    setSaving(true);
+    const result = await saveEmailOffers(api.account, on);
+    setSaving(false);
+    if (result.ok) setOffers(result.on);
+    else {
+      setOffers(previous);
+      setOffersFailed(true);
+    }
+  }
 
   return (
     <>
@@ -28,10 +58,12 @@ export function Details({ locale, customer }: { locale: Locale; customer: Custom
             {tc('email')}
             <input type="email" value={customer.email} readOnly />
           </label>
-          <label class="fld">
-            {t('paymentTerms')}
-            <input type="text" value={t('termsValue')} readOnly />
-          </label>
+          {billing?.terms && (
+            <label class="fld">
+              {t('paymentTerms')}
+              <input type="text" value={billing.card ? t('termsValue', { days: billing.terms.netDays }) : t('termsValueNoCard', { days: billing.terms.netDays })} readOnly />
+            </label>
+          )}
         </div>
         {apiPlan.account === 'mock' && <span class="fine">{t('sampleNote')}</span>}
       </section>
@@ -55,6 +87,28 @@ export function Details({ locale, customer }: { locale: Locale; customer: Custom
         </div>
         <Preference title={t('deliveryUpdates')} note={t('deliveryUpdatesNote')} on={t('on')} />
         <Preference title={tc('restockReminders')} note={t('restockRemindersNote')} on={t('on')} />
+        {(offers === true || offers === false) && (
+          <div class="sp flex-wrap">
+            <div>
+              <b>{t('emailOffers')}</b>
+              <br />
+              <span class="fine">{t('emailOffersNote')}</span>
+              {offersFailed && (
+                <p class="err" role="alert">
+                  {tc('genericError')}
+                </p>
+              )}
+            </div>
+            <div class="seg" role="group" aria-label={t('emailOffers')} aria-busy={saving}>
+              <button class={offers ? 'on' : undefined} type="button" aria-pressed={offers} aria-disabled={saving} onClick={() => void chooseOffers(true)}>
+                {t('on')}
+              </button>
+              <button class={offers ? undefined : 'on'} type="button" aria-pressed={!offers} aria-disabled={saving} onClick={() => void chooseOffers(false)}>
+                {t('off')}
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </>
   );

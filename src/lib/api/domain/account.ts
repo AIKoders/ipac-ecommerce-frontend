@@ -66,8 +66,32 @@ export interface SavedAddress {
   note: string | null;
 }
 
+/** Credit terms the account has been granted; today only the mock has any. */
+export interface PaymentTerms {
+  netDays: number;
+}
+
 export interface BillingProfile {
   card: { brand: string; last4: string; expMonth: number; expYear: number } | null;
   netTermsAvailable: boolean;
+  /** Null when the backend has no terms for this account: the UI hides "Payment terms" instead of promising Net 30. */
+  terms: PaymentTerms | null;
   addresses: SavedAddress[];
+}
+
+export type ConsentPurpose = 'email_marketing' | 'sms_marketing' | 'whatsapp_marketing' | 'personalization' | 'review_requests';
+
+/** One purpose as the backend remembers it. A null status means the shopper never answered, which counts as not granted. */
+export interface Consent {
+  purpose: ConsentPurpose;
+  status: 'granted' | 'withdrawn' | null;
+  policyVersion: string | null;
+  recordedAt: string | null;
+}
+
+/** An answer the shopper gave, together with the policy text version they saw. */
+export interface ConsentChange {
+  purpose: ConsentPurpose;
+  status: 'granted' | 'withdrawn';
+  policyVersion: string;
 }

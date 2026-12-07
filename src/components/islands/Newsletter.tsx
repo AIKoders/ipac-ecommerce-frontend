@@ -1,11 +1,15 @@
 import { useState } from 'preact/hooks';
+import { POLICY_VERSION } from '@/config/legal';
 import { translator, type Locale } from '@/i18n';
+import { common } from '@/i18n/ns/common';
 import { footer } from '@/i18n/ns/footer';
-import { getApi, isApiError } from '@/lib/api';
+import { getApi } from '@/lib/api';
+import { newsletterErrorKey } from './newsletter-error';
 
 /** The footer's restock-reminder sign-up. */
 export function Newsletter({ locale }: { locale: Locale }) {
   const t = translator(footer, locale);
+  const tc = translator(common, locale);
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle');
   const [error, setError] = useState<string | null>(null);
 
@@ -27,11 +31,12 @@ export function Newsletter({ locale }: { locale: Locale }) {
         setState('sending');
         setError(null);
         try {
-          await getApi(locale).newsletter.subscribe(email);
+          await getApi(locale).newsletter.subscribe(email, POLICY_VERSION);
           setState('done');
         } catch (cause) {
           setState('idle');
-          setError(isApiError(cause) && cause.code === 'invalid' ? t('invalidEmail') : t('invalidEmail'));
+          const key = newsletterErrorKey(cause);
+          setError(key === 'genericError' ? tc('genericError') : t(key));
         }
       }}
     >

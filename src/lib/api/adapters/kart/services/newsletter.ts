@@ -9,7 +9,7 @@ import { ROUTES } from '../routes';
 import type { KartNewsletterAccepted } from '../types/newsletter';
 
 export const newsletterService = ({ kart }: Pick<KartContext, 'kart'>): NewsletterPort => ({
-  async subscribe(email) {
-    await kart.request<KartNewsletterAccepted>(ROUTES.newsletter, { method: 'POST', body: toNewsletterBody(email) });
+  async subscribe(email, policyVersion) {
+    await kart.request<KartNewsletterAccepted>(ROUTES.newsletter, { method: 'POST', body: toNewsletterBody(email, policyVersion) });
   },
 });

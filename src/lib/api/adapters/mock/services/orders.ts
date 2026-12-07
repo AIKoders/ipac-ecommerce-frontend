@@ -2,6 +2,13 @@
  * The mock's orders port: turns the cart into a placed order kept in mock
  * state, with the fulfillment dates a backend would set, and serves the
  * signed-in shopper's order history and subscriptions.
+ *
+ * Detached mode is for an account that lives on Kart while orders stay mock:
+ * the mock then owns no customer, so history and subscriptions are empty, the
+ * email typed (or taken from the session by the checkout) is the order's, no
+ * customer or subscription is written, and no recurring offer is made (a
+ * schedule nobody could manage). Whatever sample customer an earlier mock
+ * sign-in left in storage is ignored.
  */
 import { addDays, nextBusinessDay } from '@/lib/format';
 import { ApiError } from '../../../domain';
@@ -11,18 +18,19 @@ import { LATENCY, wait } from '../latency';
 import { totalsFor } from '../rules/fulfillment';
 import { mutate, randomId, readState, type StoredLine, type StoredOrder, type StoredSubscription } from '../state/storage';
 
-export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, requireCustomer, findOrder, findSubscription }: MockContext): OrdersPort => ({
+export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, requireCustomer, findOrder, findSubscription, stripRecurring }: MockContext, { detached = false }: { detached?: boolean } = {}): OrdersPort => ({
   async placeOrder(input) {
     await wait(LATENCY.order);
     return mutate((state) => {
       if (!state.cart.length) throw new ApiError({ code: 'conflict', status: 409, message: 'The cart is empty.' });
-      const email = state.customer?.email ?? input.email?.trim() ?? '';
+      const email = (detached ? undefined : state.customer?.email) ?? input.email?.trim() ?? '';
       if (!EMAIL.test(email)) throw ApiError.invalid([{ field: 'email', code: 'email', message: 'Enter a valid email address.' }]);
 
+      if (detached) stripRecurring(state);
       state.fulfillmentMethod = input.fulfillmentMethod;
       const lines = state.cart.map((line) => ({ ...line }));
       const { raw } = totalsFor(priceLines(lines), input.fulfillmentMethod);
-      const guest = !state.customer;
+      const guest = detached || !state.customer;
       const stored: StoredOrder = {
         id: randomId('ord'),
         number: `IP-${48_300 + state.orders.length * 37 + Math.floor(Math.random() * 30)}`,
@@ -40,7 +48,7 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
       state.orders.unshift(stored);
 
       const bySchedule = new Map<number, StoredLine[]>();
-      for (const line of lines) {
+      for (const line of detached ? [] : lines) {
         if (line.intervalWeeks) bySchedule.set(line.intervalWeeks, [...(bySchedule.get(line.intervalWeeks) ?? []), line]);
       }
       for (const [intervalWeeks, scheduled] of bySchedule) {
@@ -68,11 +76,12 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
   },
 
   async getRecurringPolicy() {
-    return catalog.recurringPolicy();
+    return detached ? null : catalog.recurringPolicy();
   },
 
   async listOrders(filter) {
     await wait(LATENCY.read);
+    if (detached) return [];
     const state = readState();
     requireCustomer(state);
     return state.orders.filter((order) => !filter?.status || order.status === filter.status).map(toOrder);
@@ -80,6 +89,7 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
 
   async listSubscriptions() {
     await wait(LATENCY.read);
+    if (detached) return [];
     const state = readState();
     requireCustomer(state);
     return state.subscriptions.map(toSubscription);
@@ -87,6 +97,7 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
 
   async createSubscriptionFromOrder(orderId) {
     await wait(LATENCY.write);
+    if (detached) throw ApiError.notFound('Subscription');
     return mutate((state) => {
       requireCustomer(state);
       const order = findOrder(state, orderId);
@@ -106,6 +117,7 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
 
   async updateSubscription(id, patch) {
     await wait(LATENCY.write);
+    if (detached) throw ApiError.notFound('Subscription');
     return mutate((state) => {
       requireCustomer(state);
       const subscription = findSubscription(state, id);
@@ -120,6 +132,7 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
 
   async skipNextDelivery(id) {
     await wait(LATENCY.write);
+    if (detached) throw ApiError.notFound('Subscription');
     return mutate((state) => {
       requireCustomer(state);
       const subscription = findSubscription(state, id);
@@ -130,6 +143,7 @@ export const ordersService = ({ catalog, priceLines, toOrder, toSubscription, re
 
   async cancelSubscription(id) {
     await wait(LATENCY.write);
+    if (detached) throw ApiError.notFound('Subscription');
     mutate((state) => {
       requireCustomer(state);
       state.subscriptions = state.subscriptions.filter((subscription) => subscription.id !== id);

@@ -1,4 +1,4 @@
 import type { KartNewsletterBody } from '../types/newsletter';
 
-/** The consent version is not collected yet, so the body is the address alone. */
-export const toNewsletterBody = (email: string): KartNewsletterBody => ({ email });
+/** The policy version is the one the shopper saw; Kart records it with the consent it grants. */
+export const toNewsletterBody = (email: string, policyVersion: string): KartNewsletterBody => ({ email, policy_version: policyVersion });

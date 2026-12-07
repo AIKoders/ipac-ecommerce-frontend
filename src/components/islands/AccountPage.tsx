@@ -245,7 +245,7 @@ export function AccountPage({ locale, intervals }: Props) {
   else if (tab === 'orders' && orders) content = <Orders locale={locale} orders={orders} actions={actions} busy={busy} />;
   else if (tab === 'recurring' && subscriptions) content = <Recurring locale={locale} subscriptions={subscriptions} intervals={intervals} actions={actions} busy={busy} />;
   else if (tab === 'billing' && billing && invoices) content = <Billing locale={locale} customer={customer} billing={billing} invoices={invoices} />;
-  else if (tab === 'details') content = <Details locale={locale} customer={customer} />;
+  else if (tab === 'details') content = <Details locale={locale} customer={customer} billing={billing} />;
 
   return (
     <>

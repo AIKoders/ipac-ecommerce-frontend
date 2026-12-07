@@ -1,4 +1,4 @@
-import type { Customer, FulfillmentMethod, FulfillmentStatus, OrderStatus, PaymentStatus, SubscriptionStatus } from '../../../domain';
+import type { ConsentPurpose, Customer, FulfillmentMethod, FulfillmentStatus, OrderStatus, PaymentStatus, SubscriptionStatus } from '../../../domain';
 
 /**
  * The mock backend's database: one JSON document per browser, in
@@ -36,6 +36,13 @@ export interface StoredSubscription {
   lines: StoredLine[];
 }
 
+/** One answered consent purpose; a purpose never answered has no entry. */
+export interface StoredConsent {
+  status: 'granted' | 'withdrawn';
+  policyVersion: string;
+  recordedAt: string;
+}
+
 export interface MockState {
   cartId: string;
   cart: StoredLine[];
@@ -46,6 +53,8 @@ export interface MockState {
   orders: StoredOrder[];
   subscriptions: StoredSubscription[];
   newsletter: string[];
+  /** Consent answers per lower-cased email, as Kart keeps them per customer. */
+  consents: Record<string, Partial<Record<ConsentPurpose, StoredConsent>>>;
 }
 
 const KEY = 'ipac.mock.v1';
@@ -61,6 +70,7 @@ const initial = (): MockState => ({
   orders: [],
   subscriptions: [],
   newsletter: [],
+  consents: {},
 });
 
 let memory: MockState | null = null;
