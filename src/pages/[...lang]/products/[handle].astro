@@ -12,12 +12,13 @@ import { common } from '@/i18n/ns/common';
 import { product as productMessages } from '@/i18n/ns/product';
 import { seo } from '@/i18n/ns/seo';
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { getApi } from '@/lib/api';
+import { getApi, listAll } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { absoluteUrl, breadcrumbList, productNode } from '@/lib/seo';
 
 export async function getStaticPaths() {
-  const { items } = await getApi(defaultLocale).catalog.listProducts({ limit: 200 });
+  const catalog = getApi(defaultLocale).catalog;
+  const items = await listAll((cursor) => catalog.listProducts({ limit: 100, cursor }));
   return locales.flatMap((locale) => items.map((item) => ({ params: { lang: locale === defaultLocale ? undefined : locale, handle: item.handle } })));
 }
 

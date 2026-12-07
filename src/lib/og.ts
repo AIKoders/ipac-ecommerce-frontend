@@ -12,7 +12,7 @@ import { common } from '@/i18n/ns/common';
 import { contact } from '@/i18n/ns/contact';
 import { home } from '@/i18n/ns/home';
 import { seo } from '@/i18n/ns/seo';
-import { getApi } from '@/lib/api';
+import { getApi, listAll } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 
 /**
@@ -41,7 +41,7 @@ export async function allCards(): Promise<OgCard[]> {
   const cards: OgCard[] = [];
   for (const locale of locales) {
     const api = getApi(locale);
-    const [categories, products, posts] = await Promise.all([api.catalog.listCategories(), api.catalog.listProducts({ limit: 200 }), api.content.listPosts()]);
+    const [categories, products, posts] = await Promise.all([api.catalog.listCategories(), listAll((cursor) => api.catalog.listProducts({ limit: 100, cursor })), api.content.listPosts()]);
     const th = translator(home, locale);
     const tc = translator(common, locale);
     const ts = translator(seo, locale);
@@ -53,7 +53,7 @@ export async function allCards(): Promise<OgCard[]> {
       { locale, key: 'contact', eyebrow: tc('contact'), title: translator(contact, locale)('title'), image: BOX },
       { locale, key: 'blog', eyebrow: tb('eyebrow'), title: tb('title'), image: BOX },
       ...categories.map((category) => ({ locale, key: `shop/${category.handle}`, eyebrow: tc('shop'), title: category.name, subtitle: category.description, image: category.image.url })),
-      ...products.items.map((product) => ({
+      ...products.map((product) => ({
         locale,
         key: `products/${product.handle}`,
         eyebrow: product.category.name,

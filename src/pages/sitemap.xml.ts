@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { locales } from '@/i18n';
-import { getApi, type ProductSummary, type StorefrontApi } from '@/lib/api';
+import { getApi, listAll } from '@/lib/api';
 import { absoluteUrl, alternates } from '@/lib/seo';
 
 export const prerender = true;
@@ -13,21 +13,10 @@ export const prerender = true;
 
 const escapeXml = (value: string): string => value.replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[char] ?? char);
 
-async function listAllProducts(api: StorefrontApi): Promise<ProductSummary[]> {
-  const products: ProductSummary[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await api.catalog.listProducts({ limit: 100, cursor });
-    products.push(...page.items);
-    cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-  return products;
-}
-
 export const GET: APIRoute = async () => {
   // Handles and slugs are the same in every locale, so one locale's catalog lists them all.
   const api = getApi('en');
-  const [categories, products, posts] = await Promise.all([api.catalog.listCategories(), listAllProducts(api), api.content.listPosts()]);
+  const [categories, products, posts] = await Promise.all([api.catalog.listCategories(), listAll((cursor) => api.catalog.listProducts({ limit: 100, cursor })), api.content.listPosts()]);
 
   const pages: { path: string; lastmod?: string }[] = [
     { path: '/' },
