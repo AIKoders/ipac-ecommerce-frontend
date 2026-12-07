@@ -111,7 +111,8 @@ export function createKartClient(config: KartClientConfig): KartClient {
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         signal,
-        redirect: 'follow',
+        // Kart never redirects an API call; following one could carry the Bearer to another origin.
+        redirect: 'error',
       });
     } catch (cause) {
       throw new ApiError({
