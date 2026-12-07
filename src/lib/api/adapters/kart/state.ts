@@ -1,5 +1,6 @@
 import type { Locale } from '@/i18n';
-import { createKartClient, type TokenStore } from './transport/client';
+import { env } from '@/config/env';
+import { createKartClient } from './transport/client';
 import { ROUTES } from './routes';
 
 /**
@@ -44,11 +45,13 @@ export function createKartContext(locale: Locale) {
   };
   const clearCartRef = () => storage()?.removeItem(CART_KEY);
 
-  const tokens: TokenStore = {
-    getAccessToken: () => readSession()?.accessToken ?? null,
-    getCartToken: () => readCartRef()?.token ?? null,
-  };
-  const kart = createKartClient(locale, tokens);
+  const kart = createKartClient({
+    baseUrl: env.apiUrl,
+    key: env.kartKey,
+    locale,
+    auth: { accessToken: async () => readSession()?.accessToken ?? null },
+    cartToken: () => readCartRef()?.token ?? null,
+  });
 
   /** The guest's cart is created on first use and remembered by its token. */
   async function cartId(): Promise<string> {
