@@ -29,7 +29,7 @@ import { defaultLocale, isLocale, type Locale } from '@/i18n';
 import { ApiError } from '../../../domain';
 import { toSignedIn } from '../mappers/auth';
 import { ROUTES } from '../routes';
-import { createKartClient } from '../transport/client';
+import { createKartClient, type RequestOptions } from '../transport/client';
 import type { KartSignedIn, KartVerifyBody, KartRefreshBody } from '../types/auth';
 import { shopperIp } from './shopper-ip';
 import { clearAccessToken, clearAuthCookies, clearGuestCart, readAccessToken, readCustomer, readGuestCart, readRefreshToken, setAccessToken, setCustomer, setSession, type CookieEnv, type CookieJar } from './cookies';
@@ -40,6 +40,9 @@ import { clearAccessToken, clearAuthCookies, clearGuestCart, readAccessToken, re
  * answer a clean 503, and under the browser's 30 s wait for the route.
  */
 export const KART_TIMEOUT_MS = 20_000;
+
+/** What the refresh timeout 503 tells the browser to wait before its one automatic retry (session.ts, transport/). */
+export const REFRESH_RETRY_AFTER_S = 2;
 
 export interface AuthRoutesDeps {
   baseUrl: string;
@@ -95,10 +98,8 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
   const cookieEnv: CookieEnv = { dev: deps.dev, now: deps.now };
 
   // The id is minted here, never taken from the incoming request: a caller must not choose what lands in Kart's logs.
-  const kartFor = (locale: Locale, cartToken: string | null, request: Request) => {
-    // Kart rejects a bad X-Kart-Shopper-Ip with 400, so an address that is not one public IP is left out, not sent.
-    const ip = deps.serverKey ? shopperIp(request.headers) : null;
-    return createKartClient({
+  const kartFor = (locale: Locale, cartToken: string | null, request: Request, ip: string | null) =>
+    createKartClient({
       baseUrl: deps.baseUrl,
       key: deps.serverKey || deps.key,
       extraHeaders: ip ? { 'X-Kart-Shopper-Ip': ip } : undefined,
@@ -108,7 +109,22 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
       cartToken: () => cartToken,
       requestId: crypto.randomUUID(),
     });
-  };
+
+  /**
+   * One call to Kart. The shopper IP is only declared when it is one public address (shopper-ip.ts mirrors Kart's rule), and if Kart
+   * still answers 400 `invalid_shopper_ip` the same call is made ONCE more without the header (Kart then uses the connection address).
+   * That is safe for refresh: Kart checks the header in the API-key dependency (app/core/api_key_auth.py:759, raising at :666-674),
+   * before any route handler runs, so a 400 means nothing was rotated.
+   */
+  async function callKart<T>(locale: Locale, cartToken: string | null, request: Request, path: string, options: RequestOptions): Promise<T> {
+    const ip = deps.serverKey ? shopperIp(request.headers) : null;
+    try {
+      return await kartFor(locale, cartToken, request, ip).request<T>(path, options);
+    } catch (error) {
+      if (ip && error instanceof ApiError && error.status === 400 && error.reason === 'invalid_shopper_ip') return kartFor(locale, cartToken, request, null).request<T>(path, options);
+      throw error;
+    }
+  }
 
   // Belt for the build gate (validatePlan): a production deploy that slipped through without the server key must not sign shoppers in with the publishable one.
   const missingServerKey = (): Response | null => (deps.production && !deps.serverKey ? problemResponse(503, { code: 'unavailable' }) : null);
@@ -135,7 +151,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
 
       const locale = isLocale(body?.locale) ? body.locale : defaultLocale;
       try {
-        const wire = await kartFor(locale, readGuestCart(cookies, cookieEnv), request).request<KartSignedIn>(ROUTES.authVerifyCode, {
+        const wire = await callKart<KartSignedIn>(locale, readGuestCart(cookies, cookieEnv), request, ROUTES.authVerifyCode, {
           method: 'POST',
           body: { email, code } satisfies KartVerifyBody,
         });
@@ -169,7 +185,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         return problemResponse(401, { code: 'not_signed_in' });
       }
       try {
-        const wire = await kartFor(defaultLocale, null, request).request<KartSignedIn>(ROUTES.authRefresh, {
+        const wire = await callKart<KartSignedIn>(defaultLocale, null, request, ROUTES.authRefresh, {
           method: 'POST',
           body: { refresh_token: refreshToken } satisfies KartRefreshBody,
         });
@@ -186,9 +202,11 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         if (!(error instanceof ApiError)) throw error;
         // Only a refused token ends the session; an outage leaves the cookies for the next try.
         if (error.status === 401 && error.reason === 'invalid_token') clearAuthCookies(cookies, cookieEnv);
-        // A timeout is "outcome unknown" (Kart may have rotated the token) and stays a retryable 503 with the cookies kept: replaying
-        // the old refresh token within 60 s of its rotation returns the same new pair (KART-340 G2, ADR 0052 D5), so the next try
-        // recovers; only a replay after that window, or after the new token was used, makes Kart revoke the family.
+        // A timeout is "outcome unknown" (Kart may have rotated the token), so it stays a 503 with the cookies kept and asks the browser to
+        // retry in 2 s. Replaying the old refresh token within 60 s of its rotation returns the same new pair (KART-340 G2, ADR 0052 D5),
+        // so recovery is only guaranteed inside that window; the browser retries on its own just once and only while it is still in it.
+        // A replay after the window, or after the new token was used, makes Kart revoke the family.
+        if (error.status === 0) return problemResponse(503, { code: 'unavailable' }, { 'Retry-After': String(REFRESH_RETRY_AFTER_S) });
         return passThrough(error);
       }
     },
@@ -198,7 +216,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
       // Without the production key there is no call to make; the shopper is still signed out here.
       if (refreshToken && !missingServerKey()) {
         try {
-          await kartFor(defaultLocale, null, request).request<void>(ROUTES.authSignOut, { method: 'POST', body: { refresh_token: refreshToken } satisfies KartRefreshBody });
+          await callKart<void>(defaultLocale, null, request, ROUTES.authSignOut, { method: 'POST', body: { refresh_token: refreshToken } satisfies KartRefreshBody });
         } catch (error) {
           // Best effort: the shopper is signed out here whatever Kart says.
           if (!(error instanceof ApiError)) throw error;

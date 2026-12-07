@@ -7,6 +7,7 @@ import { loadEnv } from 'vite';
 import { INLINE_SCRIPTS } from './src/config/inline-scripts';
 import { viteMode } from './src/config/vite-mode';
 import { GROUPS, readPlan, validatePlan, variable } from './src/lib/api/composition/plan';
+import { validateServerKey } from './src/lib/api/composition/validate';
 
 // Astro only exposes .env files to import.meta.env; the values below are read
 // from process.env while the config loads. Variables already set (Vercel, the
@@ -26,7 +27,8 @@ for (const file of ['.env.local', '.env']) {
 // and dev, production for build, sync and check (which runs sync, ignoring
 // `--mode`), development for dev.
 const planEnv = { ...process.env, ...loadEnv(viteMode(process.argv), process.cwd(), 'PUBLIC_') };
-const planProblems = validatePlan(readPlan(planEnv), planEnv);
+const plan = readPlan(planEnv);
+const planProblems = [...validatePlan(plan, planEnv), ...validateServerKey(plan, planEnv)];
 if (planProblems.length) throw new Error(`API plan: ${planProblems.join('; ')}`);
 
 /**
@@ -119,7 +121,7 @@ export default defineConfig({
       ...Object.fromEntries(GROUPS.map((group) => [variable(group), envField.enum({ context: 'client', access: 'public', values: ['mock', 'kart'], default: 'mock' })])),
       PUBLIC_API_URL: envField.string({ context: 'client', access: 'public', optional: true, url: true }),
       PUBLIC_KART_KEY: envField.string({ context: 'client', access: 'public', optional: true, startsWith: 'pk_' }),
-      // Server only, never PUBLIC_: the store server key (KART-340 G1). Optional because dev and staging run on the publishable key; validatePlan requires it in production.
+      // Server only, never PUBLIC_: the store server key (KART-340 G1). Optional because dev and staging run on the publishable key; validateServerKey (config load only) requires it in production and an sk_ shape whenever it is set.
       KART_SERVER_KEY: envField.string({ context: 'server', access: 'secret', optional: true, startsWith: 'sk_' }),
       KPULSE_URL: envField.string({ context: 'server', access: 'public', default: 'https://kpulse.aikoders.us', url: true }),
       KPULSE_ENVIRONMENT: envField.string({ context: 'server', access: 'public', optional: true }),

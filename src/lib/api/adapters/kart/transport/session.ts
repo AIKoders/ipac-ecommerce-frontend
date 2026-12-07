@@ -3,8 +3,10 @@
  * memory only, and is renewed through `/api/auth/refresh` (the refresh token
  * is an httpOnly cookie this code never sees).
  *
- * Kart refresh tokens are single use with no grace window, so two refreshes in
- * flight revoke the whole sign-in. Hence:
+ * Kart refresh tokens are single use. Kart forgives one replay of a rotated
+ * token for 60 s (KART-340 G2), which only covers one lost answer or a second
+ * tab; two refreshes in flight beyond that still revoke the whole sign-in.
+ * Hence:
  * - one shared promise per tab (single-flight);
  * - `navigator.locks` across tabs, with a re-check after the lock is won
  *   (browsers without it, Safari < 15.4, get the in-tab flight only: a known,
@@ -15,7 +17,11 @@
  * A refresh ends in one of three ways (`RefreshResult`). Only a 401 from the
  * route means the sign-in is over; a 5xx, a 429, a stall or a network failure
  * is `unavailable`: the hint stays, no tab is told to sign out, and the caller
- * gets an `unavailable` ApiError to retry later.
+ * gets an `unavailable` ApiError to retry later. The one exception is the
+ * route's timeout 503 (`Retry-After`): the outcome is unknown, so the same
+ * flight retries once after that wait, and only while Kart's 60 s replay window
+ * is surely open (`RETRY_BUDGET_MS`). Past it nothing retries on its own and
+ * the state stays `unavailable`: recovery is only guaranteed inside the window.
  *
  * The customer travels with the token: the refresh route answers both (KART-340
  * and the customer cookie, D4), so building the session never needs `GET /me`.
@@ -37,6 +43,11 @@ const SKEW_MS = 30_000;
  * Above the route's own 20 s wait for Kart, so the server's answer arrives before the browser gives up (D5).
  */
 export const REFRESH_TIMEOUT_MS = 30_000;
+/**
+ * The automatic retry of a timed-out refresh must start well inside Kart's 60 s replay window, counted from the start of the request
+ * that timed out. 45 s leaves a margin for clock and network slack; past it a replay could revoke the family, so we do not try.
+ */
+export const RETRY_BUDGET_MS = 45_000;
 const HINT = /(?:^|;\s*)ipac_signed_in=1(?:;|$)/;
 
 interface Token {
@@ -62,6 +73,8 @@ export interface SessionDeps {
   locks?: SessionLocks | null;
   /** `null` disables cross-tab messages. */
   channel?: SessionChannel | null;
+  /** Tests only; the wait before the automatic retry. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface Session {
@@ -105,6 +118,7 @@ export function createSession(deps: SessionDeps = {}): Session {
   const hasHint = deps.hasHint ?? defaultHasHint;
   const locks = deps.locks === undefined ? defaultLocks() : deps.locks;
   const channel = deps.channel === undefined ? defaultChannel() : deps.channel;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
   let token: Token | null = null;
   let inFlight: Promise<RefreshResult> | null = null;
@@ -141,7 +155,8 @@ export function createSession(deps: SessionDeps = {}): Session {
 
   const unavailable = (retryAfter: number | null = null): RefreshResult => ({ kind: 'unavailable', retryAfter });
 
-  async function callRefresh(force: boolean): Promise<RefreshResult> {
+  async function callRefresh(force: boolean, retried = false): Promise<RefreshResult> {
+    const startedAt = now();
     let response: Response;
     try {
       response = await doFetch('/api/auth/refresh', {
@@ -163,7 +178,14 @@ export function createSession(deps: SessionDeps = {}): Session {
         notify(null);
         return { kind: 'signedOut' };
       }
-      return unavailable(parseRetryAfter(response.headers));
+      const retryAfter = parseRetryAfter(response.headers);
+      // The route's timeout answer: Kart may have rotated the token, and replaying it is only safe inside its 60 s window. Once, in this
+      // same flight (so single-flight and the lock still hold), and only if the retry would still start inside the budget.
+      if (!retried && response.status === 503 && retryAfter !== null && now() - startedAt + retryAfter * 1000 < RETRY_BUDGET_MS) {
+        await sleep(retryAfter * 1000);
+        return callRefresh(force, true);
+      }
+      return unavailable(retryAfter);
     }
     const body = (await response.json().catch(() => null)) as { accessToken?: string; expiresIn?: number; customer?: unknown } | null;
     if (!body?.accessToken || typeof body.expiresIn !== 'number' || !isCustomer(body.customer)) return unavailable();
