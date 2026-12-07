@@ -5,13 +5,15 @@
  * cookie and only these handlers read it.
  *
  * - verify: trades the emailed code for tokens server-side (forwarding the
- *   guest cart token so Kart merges that cart), sets the cookies, answers with
- *   the access token and the customer;
- * - refresh: hands back the access token cached in its own cookie while that
- *   is still live (no call to Kart, so no rotation: two quick navigations or
- *   tabs would otherwise burn the single-use refresh token); otherwise swaps
- *   the cookie's refresh token for the next pair. `{ force: true }` skips the
- *   cache, for a client whose token Kart just refused;
+ *   guest cart token so Kart merges that cart), sets the cookies (refresh,
+ *   access, customer), answers with the access token and the customer;
+ * - refresh: hands back the access token and customer cached in their own
+ *   cookies while those are live (no call to Kart, so no rotation: two quick
+ *   navigations or tabs would otherwise burn the single-use refresh token);
+ *   otherwise swaps the cookie's refresh token for the next pair, which comes
+ *   with the customer (KART-340). The answer always carries the customer, so
+ *   the browser never needs `GET /me`. `{ force: true }` skips the cache, for
+ *   a client whose token Kart just refused;
  * - sign-out: best effort at Kart, always clears the cookies.
  *
  * A failure from Kart is passed on as problem+json carrying only stable
@@ -23,11 +25,18 @@
  */
 import { defaultLocale, isLocale, type Locale } from '@/i18n';
 import { ApiError } from '../../../domain';
-import { toSignedIn, toTokenPair } from '../mappers/auth';
+import { toSignedIn } from '../mappers/auth';
 import { ROUTES } from '../routes';
 import { createKartClient } from '../transport/client';
-import type { KartSignedIn, KartTokenPair, KartVerifyBody, KartRefreshBody } from '../types/auth';
-import { clearAccessToken, clearAuthCookies, clearGuestCart, readAccessToken, readGuestCart, readRefreshToken, setAccessToken, setSession, type CookieEnv, type CookieJar } from './cookies';
+import type { KartSignedIn, KartVerifyBody, KartRefreshBody } from '../types/auth';
+import { clearAccessToken, clearAuthCookies, clearGuestCart, readAccessToken, readCustomer, readGuestCart, readRefreshToken, setAccessToken, setCustomer, setSession, type CookieEnv, type CookieJar } from './cookies';
+
+/**
+ * How long a route waits for Kart. Kept under the function's `maxDuration`
+ * (25 s, astro.config.ts) so Vercel never kills a route that could still
+ * answer a clean 503, and under the browser's 30 s wait for the route.
+ */
+export const KART_TIMEOUT_MS = 20_000;
 
 export interface AuthRoutesDeps {
   baseUrl: string;
@@ -35,6 +44,8 @@ export interface AuthRoutesDeps {
   fetch?: typeof globalThis.fetch;
   dev?: boolean;
   now?: () => number;
+  /** Tests only; defaults to `KART_TIMEOUT_MS`. */
+  timeoutMs?: number;
 }
 
 export interface RouteContext {
@@ -82,9 +93,17 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
       key: deps.key,
       locale,
       fetch: deps.fetch,
+      timeoutMs: deps.timeoutMs ?? KART_TIMEOUT_MS,
       cartToken: () => cartToken,
       requestId: crypto.randomUUID(),
     });
+
+  /** The three cookies of a sign-in or a rotation, written together so they share one life. */
+  function storeSession(cookies: CookieJar, signedIn: ReturnType<typeof toSignedIn>): void {
+    setSession(cookies, signedIn, cookieEnv);
+    setAccessToken(cookies, signedIn.accessToken, signedIn.expiresIn, cookieEnv);
+    setCustomer(cookies, signedIn.customer, signedIn.expiresIn, cookieEnv);
+  }
 
   return {
     async verify({ request, cookies }: RouteContext): Promise<Response> {
@@ -104,8 +123,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
           body: { email, code } satisfies KartVerifyBody,
         });
         const signedIn = toSignedIn(wire);
-        setSession(cookies, signedIn, cookieEnv);
-        setAccessToken(cookies, signedIn.accessToken, signedIn.expiresIn, cookieEnv);
+        storeSession(cookies, signedIn);
         // Kart merged or adopted the guest cart on sign-in; its token is spent.
         clearGuestCart(cookies, cookieEnv);
         return jsonResponse({ accessToken: signedIn.accessToken, expiresIn: signedIn.expiresIn, customer: signedIn.customer });
@@ -120,8 +138,10 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
       if (force) {
         clearAccessToken(cookies, cookieEnv);
       } else {
+        // The token is only as good as the customer that goes with it: one without the other is a miss.
         const cached = readAccessToken(cookies, cookieEnv);
-        if (cached) return jsonResponse({ accessToken: cached.token, expiresIn: cached.expiresIn });
+        const cachedCustomer = readCustomer(cookies, cookieEnv);
+        if (cached && cachedCustomer) return jsonResponse({ accessToken: cached.token, expiresIn: cached.expiresIn, customer: cachedCustomer });
       }
       const refreshToken = readRefreshToken(cookies, cookieEnv);
       if (!refreshToken) {
@@ -130,14 +150,15 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         return problemResponse(401, { code: 'not_signed_in' });
       }
       try {
-        const wire = await kartFor(defaultLocale, null).request<KartTokenPair>(ROUTES.authRefresh, {
+        const wire = await kartFor(defaultLocale, null).request<KartSignedIn>(ROUTES.authRefresh, {
           method: 'POST',
           body: { refresh_token: refreshToken } satisfies KartRefreshBody,
         });
-        const pair = toTokenPair(wire);
-        setSession(cookies, pair, cookieEnv);
-        setAccessToken(cookies, pair.accessToken, pair.expiresIn, cookieEnv);
-        return jsonResponse({ accessToken: pair.accessToken, expiresIn: pair.expiresIn });
+        // A Kart without KART-340 PR1 would hand back a token whose single-use refresh was already spent: do not store half of it.
+        if (!wire?.customer) throw new ApiError({ code: 'unavailable', status: 502, message: 'Kart answered the refresh without the customer.', reason: 'bad_gateway' });
+        const signedIn = toSignedIn(wire);
+        storeSession(cookies, signedIn);
+        return jsonResponse({ accessToken: signedIn.accessToken, expiresIn: signedIn.expiresIn, customer: signedIn.customer });
       } catch (error) {
         if (!(error instanceof ApiError)) throw error;
         // Only a refused token ends the session; an outage leaves the cookies for the next try.

@@ -6,6 +6,9 @@
 import { ApiError } from '../../../domain';
 import { toApiError, type Problem } from './errors';
 
+/** Above the route's own 20 s wait for Kart (and its 25 s maxDuration), so the server answers first. */
+export const BFF_TIMEOUT_MS = 30_000;
+
 export async function postBff<T>(path: string, body: unknown, fetchImpl?: typeof globalThis.fetch): Promise<T> {
   const doFetch = fetchImpl ?? ((input: RequestInfo | URL, init?: RequestInit) => globalThis.fetch(input, init));
   let response: Response;
@@ -15,6 +18,7 @@ export async function postBff<T>(path: string, body: unknown, fetchImpl?: typeof
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(BFF_TIMEOUT_MS),
     });
   } catch (cause) {
     throw new ApiError({ code: 'network_error', status: 0, message: cause instanceof Error ? cause.message : 'The request did not reach the server.' });

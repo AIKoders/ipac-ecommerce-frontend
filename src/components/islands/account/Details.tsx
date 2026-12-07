@@ -18,7 +18,7 @@ export function Details({ locale, customer }: { locale: Locale; customer: Custom
         <div class="fgrid">
           <label class="fld">
             {tc('businessName')}
-            <input type="text" value={customer.company} readOnly />
+            <input type="text" value={customer.company ?? ''} readOnly />
           </label>
           <label class="fld">
             {tc('contact')}

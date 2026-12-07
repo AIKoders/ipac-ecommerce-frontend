@@ -3,7 +3,7 @@
 export interface Customer {
   id: string;
   firstName: string;
-  company: string;
+  company: string | null;
   email: string;
 }
 

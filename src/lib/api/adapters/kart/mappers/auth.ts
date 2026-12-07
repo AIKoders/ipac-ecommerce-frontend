@@ -6,9 +6,9 @@
 import type { Customer } from '../../../domain';
 import type { KartMe, KartSignedIn, KartTokenPair } from '../types/auth';
 
-/** `company` is empty until Kart stores one for a customer. */
+/** `company` is the company's name, or null when Kart holds none for the customer. */
 export function toCustomer(me: KartMe): Customer {
-  return { id: me.id, firstName: me.first_name ?? '', company: '', email: me.email ?? '' };
+  return { id: me.id, firstName: me.first_name ?? '', company: me.company?.name ?? null, email: me.email ?? '' };
 }
 
 export interface KartTokens {
