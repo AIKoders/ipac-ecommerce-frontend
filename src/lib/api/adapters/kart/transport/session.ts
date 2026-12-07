@@ -179,8 +179,9 @@ export function createSession(deps: SessionDeps = {}): Session {
         return { kind: 'signedOut' };
       }
       const retryAfter = parseRetryAfter(response.headers);
-      // The route's timeout answer: Kart may have rotated the token, and replaying it is only safe inside its 60 s window. Once, in this
-      // same flight (so single-flight and the lock still hold), and only if the retry would still start inside the budget.
+      // Retry on any 503 that carries Retry-After: that covers both the route's own timeout answer and Kart's own 503. It is safe because
+      // a 5xx means Kart did not rotate the token, so replaying the same one is valid. It happens at most once, in this same flight (so
+      // single-flight and the lock still hold), and only if the retry would still start inside the budget.
       if (!retried && response.status === 503 && retryAfter !== null && now() - startedAt + retryAfter * 1000 < RETRY_BUDGET_MS) {
         await sleep(retryAfter * 1000);
         return callRefresh(force, true);

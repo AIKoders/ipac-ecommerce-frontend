@@ -26,9 +26,13 @@ for (const file of ['.env.local', '.env']) {
 // not just the two files above, in the mode Astro will run: `--mode` for build
 // and dev, production for build, sync and check (which runs sync, ignoring
 // `--mode`), development for dev.
-const planEnv = { ...process.env, ...loadEnv(viteMode(process.argv), process.cwd(), 'PUBLIC_') };
+const mode = viteMode(process.argv);
+const planEnv = { ...process.env, ...loadEnv(mode, process.cwd(), 'PUBLIC_') };
+// loadEnv filters to PUBLIC_, so a server key kept only in a mode file (.env.production) would be invisible. Load that one variable
+// alone (process.env still wins) and hand just it to its validator; no other non-PUBLIC value is read from the files.
+const serverKey = process.env.KART_SERVER_KEY ?? loadEnv(mode, process.cwd(), '').KART_SERVER_KEY;
 const plan = readPlan(planEnv);
-const planProblems = [...validatePlan(plan, planEnv), ...validateServerKey(plan, planEnv)];
+const planProblems = [...validatePlan(plan, planEnv), ...validateServerKey(plan, { ...planEnv, KART_SERVER_KEY: serverKey })];
 if (planProblems.length) throw new Error(`API plan: ${planProblems.join('; ')}`);
 
 /**
