@@ -1,9 +1,11 @@
 import type { Plan } from './plan';
 
 /**
- * The plan this build runs, for the UI, the health check and the session
- * routes. Kept apart from `index.ts` so reading it does not pull the adapters
- * in. Literal `import.meta.env` reads, like `index.ts`, so each is a constant.
+ * The plan this build runs, for the UI, the health check, the session routes
+ * and the import guard in `index.ts`. It is its own module so those readers
+ * name one small constant instead of reaching into `index.ts`; it does not keep
+ * the adapters out of anything (`@/lib/api` loads composition either way).
+ * Literal `import.meta.env` reads, like `index.ts`, so each is a constant.
  */
 export const PLAN: Plan = {
   store: import.meta.env.PUBLIC_API_STORE === 'kart' ? 'kart' : 'mock',

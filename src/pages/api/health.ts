@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { env } from '@/config/env';
 import { site } from '@/config/site';
-import { apiPlan } from '@/lib/api';
+import { apiPlan, planStatus, type Backend } from '@/lib/api';
 import { KPULSE_ENVIRONMENT } from '@/lib/kpulse/gate';
 
 export const prerender = false;
@@ -13,15 +13,16 @@ export const prerender = false;
  * it down: "degraded" still answers 200. The body carries the plan (which
  * group is mock or kart) and never the backend's address.
  */
-async function backend(): Promise<{ plan: typeof apiPlan; ok: boolean; ms?: number }> {
-  const usesKart = Object.values(apiPlan).includes('kart');
-  if (!usesKart || !env.apiUrl) return { plan: apiPlan, ok: true };
+async function backend(): Promise<{ mode: Backend; plan: typeof apiPlan; ok: boolean; ms?: number }> {
+  const { mode, configured } = planStatus(apiPlan, env.apiUrl);
+  if (mode === 'mock') return { mode, plan: apiPlan, ok: true };
+  if (!configured) return { mode, plan: apiPlan, ok: false };
   const started = performance.now();
   try {
     const response = await fetch(`${new URL(env.apiUrl).origin}/health`, { signal: AbortSignal.timeout(2500) });
-    return { plan: apiPlan, ok: response.ok, ms: Math.round(performance.now() - started) };
+    return { mode, plan: apiPlan, ok: response.ok, ms: Math.round(performance.now() - started) };
   } catch {
-    return { plan: apiPlan, ok: false, ms: Math.round(performance.now() - started) };
+    return { mode, plan: apiPlan, ok: false, ms: Math.round(performance.now() - started) };
   }
 }
 

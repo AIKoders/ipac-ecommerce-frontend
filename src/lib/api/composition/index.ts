@@ -12,6 +12,8 @@ import * as mockOrders from '../adapters/mock/groups/orders';
 import * as mockShop from '../adapters/mock/groups/shop';
 import * as mockStore from '../adapters/mock/groups/store';
 import type { StorefrontApi } from '../ports/storefront';
+import { PLAN } from './current';
+import { validatePlan } from './plan';
 
 /**
  * The only place that knows both adapters: it picks, group by group, which one
@@ -23,6 +25,14 @@ import type { StorefrontApi } from '../ports/storefront';
  * not read these through `config/env.ts` or a loop: that hides the constant.
  * Unset means mock; astro.config.ts rejects plans the build cannot honour.
  */
+/**
+ * Refuses, at import, a plan the config check should already have stopped:
+ * this runs in the bundle that was actually built, so it also catches a value
+ * Vite inlined that astro.config.ts did not see. Pure, and it pulls in no adapter.
+ */
+const problems = validatePlan(PLAN, { PUBLIC_API_URL: import.meta.env.PUBLIC_API_URL, PUBLIC_KART_KEY: import.meta.env.PUBLIC_KART_KEY });
+if (problems.length) throw new Error(`API plan: ${problems.join('; ')}`);
+
 const store = import.meta.env.PUBLIC_API_STORE === 'kart' ? kartStore : mockStore;
 const account = import.meta.env.PUBLIC_API_ACCOUNT === 'kart' ? kartAccount : mockAccount;
 const shop = import.meta.env.PUBLIC_API_SHOP === 'kart' ? kartShop : mockShop;

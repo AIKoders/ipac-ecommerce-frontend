@@ -27,6 +27,7 @@ export function getApi(locale: Locale): StorefrontApi {
 
 /** Which backend answers each group in this build (`mock` or `kart`). */
 export const apiPlan = PLAN;
+export { planStatus } from './composition/plan';
 export type { Backend, Group, Plan } from './composition/plan';
 export type { StorefrontApi } from './ports/storefront';
 export * from './domain';
