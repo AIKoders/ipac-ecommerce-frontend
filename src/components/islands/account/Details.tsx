@@ -3,7 +3,7 @@ import { env } from '@/config/env';
 import { locales, localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import type { Customer } from '@/lib/api/types';
+import type { Customer } from '@/lib/api';
 
 const LANGUAGE_NAME = { en: 'english', es: 'spanish' } as const;
 

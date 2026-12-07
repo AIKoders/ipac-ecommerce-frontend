@@ -1,7 +1,6 @@
 import { atom, computed } from 'nanostores';
 import type { Locale } from '@/i18n';
-import { getApi } from '@/lib/api';
-import type { AddLineInput, Cart, CartLine, FulfillmentMethod } from '@/lib/api/types';
+import { getApi, type AddLineInput, type Cart, type CartLine, type FulfillmentMethod } from '@/lib/api';
 import { $panel } from './ui';
 
 /**

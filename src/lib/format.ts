@@ -1,5 +1,5 @@
 import { intlLocale, type Locale } from '@/i18n';
-import type { Money } from '@/lib/api/types';
+import type { Money } from '@/lib/api';
 
 const DAY = 86_400_000;
 const currencyFormatters = new Map<string, Intl.NumberFormat>();

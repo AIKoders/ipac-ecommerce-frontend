@@ -15,5 +15,5 @@ export const checkoutService = ({ priceLines }: MockContext): CheckoutPort => ({
       shipping: [option('local_delivery', nextBusinessDay().toISOString()), option('pickup', null), option('shipping', null)],
       payment: ['card', 'net_terms'],
     };
-  }
+  },
 });

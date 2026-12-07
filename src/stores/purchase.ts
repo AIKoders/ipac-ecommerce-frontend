@@ -1,5 +1,5 @@
 import { atom } from 'nanostores';
-import type { Product, RecurringPolicy, Variant } from '@/lib/api/types';
+import type { Product, RecurringPolicy, Variant } from '@/lib/api';
 import { tierFor, unitAmount } from '@/lib/pricing';
 
 /**

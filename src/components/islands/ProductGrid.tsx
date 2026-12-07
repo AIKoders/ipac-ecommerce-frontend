@@ -1,6 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import type { Locale } from '@/i18n';
-import type { ProductSummary } from '@/lib/api/types';
+import type { ProductSummary } from '@/lib/api';
 import { boot } from '@/stores/boot';
 import { ProductCard } from './ProductCard';
 
