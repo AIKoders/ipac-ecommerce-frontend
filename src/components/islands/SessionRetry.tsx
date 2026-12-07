@@ -9,8 +9,9 @@ import { withLoader } from '@/stores/ui';
  * The panel for a session Kart could not restore: the shopper is still signed
  * in, so the page that shows this neither redirects nor falls back to the guest
  * view. Shared by the account and the checkout so both say and behave the same.
+ * `heading` is h2 where the page already has its own h1 (the checkout).
  */
-export function SessionRetry({ locale }: { locale: Locale }) {
+export function SessionRetry({ locale, heading: Heading = 'h1' }: { locale: Locale; heading?: 'h1' | 'h2' }) {
   const t = translator(account, locale);
   const tc = translator(common, locale);
   const [retrying, setRetrying] = useState(false);
@@ -33,7 +34,7 @@ export function SessionRetry({ locale }: { locale: Locale }) {
 
   return (
     <div class="empty">
-      <h1 class="hd text-[26px]">{t('unavailableTitle')}</h1>
+      <Heading class="hd text-[26px]">{t('unavailableTitle')}</Heading>
       <div role="status" aria-live="polite" class="flex flex-col items-center gap-1.5">
         <span class="mut">{t('unavailableBody')}</span>
         {stillDown && <span class="mut">{t('stillUnavailable')}</span>}

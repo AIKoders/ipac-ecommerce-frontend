@@ -124,7 +124,18 @@ export function createKartClient(config: KartClientConfig): KartClient {
     }
 
     if (response.status === 204) return undefined as T;
-    const text = await response.text();
+    let text: string;
+    try {
+      text = await response.text();
+    } catch (cause) {
+      // The body can stall or break after the headers came: the same two outcomes as the fetch above, never a raw DOMException.
+      throw new ApiError({
+        code: 'network_error',
+        status: 0,
+        message: cause instanceof Error ? cause.message : 'The response body could not be read.',
+        reason: timeout.aborted ? 'timeout' : null,
+      });
+    }
     const data = parseJson(text, response);
     if (response.ok) {
       if (text && data === null) throw toApiError(502, null, response.headers);

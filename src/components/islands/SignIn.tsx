@@ -60,13 +60,18 @@ export function SignIn({ locale }: { locale: Locale }) {
 
   const counting = resendIn > 0;
   const wasCounting = useRef(false);
+  /** `held` as of the render that saw the countdown end: the effect below clears it before it can be read. */
+  const heldRef = useRef(false);
+  heldRef.current = held;
   useEffect(() => {
     if (!counting) {
       // Only an actual end of a countdown is news; the first render, with nothing counted, is not.
       if (wasCounting.current) {
         wasCounting.current = false;
+        const wasHold = heldRef.current;
         setHeld(false);
-        setReady(true);
+        // Only the end of a 429 hold is announced; the usual wait after a code was sent has nothing to say.
+        if (wasHold) setReady(true);
       }
       return;
     }

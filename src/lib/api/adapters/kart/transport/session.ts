@@ -127,9 +127,11 @@ export function createSession(deps: SessionDeps = {}): Session {
     const message = event.data as { type?: string; token?: unknown } | null;
     if (message?.type === 'token' && isToken(message.token)) {
       const previous = token?.customer;
+      // A tab whose own token was not fresh may be showing the unavailable state: the broadcast has to heal it, whoever the customer is.
+      const wasFresh = fresh(token);
       token = message.token;
-      // Same comparison as a local refresh: a rotation in another tab is not news for this one.
-      if (!previous || JSON.stringify(previous) !== JSON.stringify(token.customer)) notify(token.customer);
+      // Same comparison as a local refresh: a rotation in another tab is not news for a tab that already had a live token for this customer.
+      if (!wasFresh || !previous || JSON.stringify(previous) !== JSON.stringify(token.customer)) notify(token.customer);
     }
     if (message?.type === 'signed-out') {
       token = null;

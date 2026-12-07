@@ -167,10 +167,11 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         if (!(error instanceof ApiError)) throw error;
         // Only a refused token ends the session; an outage leaves the cookies for the next try.
         if (error.status === 401 && error.reason === 'invalid_token') clearAuthCookies(cookies, cookieEnv);
-        // A timeout after the request went out: whether Kart rotated the token is unknown. Retrying with the old one would be a
-        // reuse, and Kart revokes the whole family on reuse (ADR 0052 D5), so end the session here instead of keeping a cookie that may be dead.
-        // Revisit when Kart's 60 s grace window lands (KART-340 PR3, option D'): then keeping the cookies and retrying becomes safe.
-        // A failure before anything was sent (a network error) stays a retryable 503 below.
+        // Every timeout ends the session: fetch cannot tell a connect stall from a lost answer, so a timeout always means "outcome
+        // unknown" (Kart may have rotated the token). Retrying with the old one would be a reuse, and Kart revokes the whole family on
+        // reuse (ADR 0052 D5), so the shopper is signed out here instead of keeping a cookie that may be dead.
+        // Only an immediate refusal (ECONNREFUSED, DNS) never reached Kart and stays a retryable 503 below.
+        // TODO(KART-340 PR3, option D'): when Kart's 60 s grace window lands, a timeout can keep the cookie and return a retryable 503.
         if (error.status === 0 && error.reason === 'timeout') {
           clearAuthCookies(cookies, cookieEnv);
           return problemResponse(401, { code: 'not_signed_in' });
