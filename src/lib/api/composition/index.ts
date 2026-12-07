@@ -55,7 +55,8 @@ export const compose = (locale: Locale): StorefrontApi => ({
   ...store.create(locale),
   ...account.create(locale),
   ...shop.create(locale),
-  ...orders.create(locale),
+  // The mock keeps no customer of its own while the account is on Kart (see mock/services/orders.ts); a literal, like the picks above.
+  ...orders.create(locale, { detached: import.meta.env.PUBLIC_API_ACCOUNT === 'kart' }),
   ...content.create(locale),
   ...forms.create(locale),
 });

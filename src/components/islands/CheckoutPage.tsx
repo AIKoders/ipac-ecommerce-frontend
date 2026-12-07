@@ -10,6 +10,7 @@ import { boot } from '@/stores/boot';
 import { $cart, loadCart, setFulfillment } from '@/stores/cart';
 import { $session, isUnavailable, loadSession } from '@/stores/session';
 import { withLoader } from '@/stores/ui';
+import { contactFor } from './checkout-contact';
 import { SessionRetry } from './SessionRetry';
 import { Img, TotalsRows, useMounted } from './shared';
 
@@ -162,8 +163,7 @@ export function CheckoutPage({ locale }: { locale: Locale }) {
     setFailed(false);
 
     const input: PlaceOrderInput = {
-      email: customer ? undefined : filled(form.email),
-      phone: customer ? undefined : filled(form.phone),
+      ...contactFor(customer ?? null, form),
       fulfillmentMethod: cart.fulfillmentMethod,
       shipTo: {
         company: filled(form.company),
