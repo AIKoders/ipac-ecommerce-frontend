@@ -2,10 +2,6 @@
   "name": "ipac",
   "legalName": "IPAC Industries LLC",
   "currency": "USD",
-  "serviceArea": {
-    "en": "Southwest Florida",
-    "es": "el suroeste de Florida"
-  },
   "freeDeliveryThreshold": 15000,
   "taxRate": 0.065,
   "shippingRates": {

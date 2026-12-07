@@ -16,8 +16,9 @@ import type { StorePort } from './store';
  * An instance is bound to one locale, the way an HTTP client is bound to one
  * `Accept-Language`. Every method rejects with `ApiError` (see domain/errors.ts).
  *
- * Catalog, content and store settings are also read while the site builds, so
- * those methods must work without a browser. Everything else is called from
+ * Catalog, content, store settings, `checkout.getDeliveryPolicy` and
+ * `orders.getRecurringPolicy` are also read while the site builds, so those
+ * methods must work without a browser. Everything else is called from
  * the browser on behalf of one shopper.
  */
 export interface StorefrontApi {

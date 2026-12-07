@@ -17,6 +17,16 @@ export interface CheckoutOptions {
   payment: PaymentMethod[];
 }
 
+/** Null or absent threshold means the backend offers no free-delivery promo; `deliveryPolicy` is the one place that decides it. */
+export interface DeliveryPolicy {
+  freeDeliveryThreshold: Money | null;
+}
+
+/** Builds the policy from whatever amount a backend has: a missing or non-positive threshold is no promo, so readers only check for null. */
+export const deliveryPolicy = (threshold: Money | null | undefined): DeliveryPolicy => ({
+  freeDeliveryThreshold: threshold && threshold.amount > 0 ? threshold : null,
+});
+
 export interface PlaceOrderInput {
   /** Required for guests; signed-in customers use the account's. */
   email?: string;

@@ -10,6 +10,7 @@ import { ROUTES } from './routes';
 import { cartRoute, createCartRef, type CartRefStore } from './transport/cart-ref';
 import { createKartClient } from './transport/client';
 import { browserSession, type Session } from './transport/session';
+import type { KartChannel } from './types/store';
 
 export interface KartContextDeps {
   baseUrl?: string;
@@ -17,7 +18,15 @@ export interface KartContextDeps {
   fetch?: typeof globalThis.fetch;
   session?: Session;
   cartRef?: CartRefStore;
+  /** Where `/channel` answers are remembered. Default: shared per page, unless `fetch` is injected (then private). */
+  channels?: ChannelCache;
 }
+
+export type ChannelCache = Map<Locale, { at: number; promise: Promise<KartChannel> }>;
+
+/** Short, so a long-running server still notices a store edit; long enough that one page build asks once. */
+const CHANNEL_TTL_MS = 60_000;
+const sharedChannels: ChannelCache = new Map();
 
 /** One reference per page, shared by every locale's API instance. */
 let sharedCartRef: CartRefStore | null = null;
@@ -43,6 +52,23 @@ export function createKartContext(locale: Locale, deps: KartContextDeps = {}) {
   });
 
   /**
+   * The channel, fetched once per cache entry: the store and shop groups each
+   * have their own context, and a page needs the channel for both settings and
+   * the delivery policy. A rejected request is dropped so the next call retries.
+   */
+  const channels = deps.channels ?? (deps.fetch ? new Map() : sharedChannels);
+  function channel(): Promise<KartChannel> {
+    const hit = channels.get(locale);
+    if (hit && Date.now() - hit.at < CHANNEL_TTL_MS) return hit.promise;
+    const promise = kart.request<KartChannel>(ROUTES.settings);
+    channels.set(locale, { at: Date.now(), promise });
+    promise.catch(() => {
+      if (channels.get(locale)?.promise === promise) channels.delete(locale);
+    });
+    return promise;
+  }
+
+  /**
    * The id of the cart a write should use (PROVISIONAL until the cart phase).
    * A shopper has one cart at `/carts/mine`; a guest's is created on first use
    * and remembered by its token, in memory only.
@@ -63,7 +89,7 @@ export function createKartContext(locale: Locale, deps: KartContextDeps = {}) {
     return created.cart.id;
   }
 
-  return { kart, session, cartRef, cartId, clearCartRef: () => cartRef.drop() };
+  return { kart, session, cartRef, cartId, channel, clearCartRef: () => cartRef.drop() };
 }
 
 export type KartContext = ReturnType<typeof createKartContext>;

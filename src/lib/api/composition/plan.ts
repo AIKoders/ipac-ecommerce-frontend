@@ -41,7 +41,7 @@ export const PORT_GROUP = {
  * Groups verified against Kart. A group goes in only when its Kart contract
  * leg has no todo and passes; until then the build refuses to send it there.
  */
-export const KART_READY: readonly Group[] = [];
+export const KART_READY: readonly Group[] = ['store'];
 
 /** A group on Kart drags others with it. */
 export const REQUIRES: readonly { if: Group; then: readonly Group[]; why: string }[] = [

@@ -16,7 +16,7 @@ export interface KartChannel {
   prices_include_tax: boolean;
   store_name: string;
   legal_name: string | null;
-  /** Always null today: Kart has no source for it yet. */
-  free_delivery_threshold: null;
+  /** Minor units of `currency`. Null today (Kart has no source for it yet); typed wider so a value does not need a type change. */
+  free_delivery_threshold: number | null;
   custom_fields: Record<string, unknown>;
 }

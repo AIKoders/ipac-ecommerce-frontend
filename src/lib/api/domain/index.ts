@@ -8,6 +8,7 @@ export type * from './content';
 export type * from './forms';
 export type * from './orders';
 export type * from './store';
+export { deliveryPolicy } from './checkout';
 export { listAll } from './common';
 export { ApiError, isApiError } from './errors';
 export type { ApiErrorCode, FieldError } from './errors';

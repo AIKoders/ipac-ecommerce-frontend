@@ -9,7 +9,7 @@ import type { MockContext } from '../context';
 import { money, shippingAmount } from '../rules/fulfillment';
 import { readState } from '../state/storage';
 
-export const checkoutService = ({ priceLines }: MockContext): CheckoutPort => ({
+export const checkoutService = ({ priceLines, catalog }: MockContext): CheckoutPort => ({
   async getOptions() {
     const state = readState();
     const subtotal = priceLines(state.cart).reduce((sum, line) => sum + line.lineTotal.amount, 0);
@@ -19,5 +19,9 @@ export const checkoutService = ({ priceLines }: MockContext): CheckoutPort => ({
       shipping: [option('local_delivery', nextBusinessDay().toISOString()), option('pickup', null), option('shipping', null)],
       payment: ['card', 'net_terms'],
     };
+  },
+
+  async getDeliveryPolicy() {
+    return catalog.deliveryPolicy();
   },
 });

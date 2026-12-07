@@ -19,6 +19,8 @@ export const ordersService = ({ kart, cartId, clearCartRef }: KartContext): Orde
     clearCartRef();
     return order;
   },
+  // Kart has no recurring offer until the subscriptions phase.
+  getRecurringPolicy: async () => null,
   getOrder: async (number) => adapt.resource<Order>(await kart.request(ROUTES.order(number))),
   listOrders: async (filter) => adapt.page<Order>(await kart.request<KartList<unknown>>(ROUTES.orders, { query: { status: filter?.status, sort: '-placed_at' } })).items,
   listSubscriptions: async () => adapt.page<Subscription>(await kart.request<KartList<unknown>>(ROUTES.subscriptions)).items,

@@ -14,7 +14,22 @@ export interface Purchase {
   intervalWeeks: number;
 }
 
-export const $purchase = atom<Purchase>({ variantIndex: 0, quantity: 1, mode: 'once', intervalWeeks: 4 });
+/** What the server renders and the first client render shows; the policy's default replaces it after mount. */
+const FALLBACK_INTERVAL_WEEKS = 4;
+
+export const $purchase = atom<Purchase>({ variantIndex: 0, quantity: 1, mode: 'once', intervalWeeks: FALLBACK_INTERVAL_WEEKS });
+
+let seeded = false;
+
+/**
+ * Picks the policy's default schedule, once per page. Called from an effect, so
+ * the hydrated markup matches the server's; later mounts must not undo a pick.
+ */
+export function seedInterval(policy: RecurringPolicy | null): void {
+  if (seeded || !policy) return;
+  seeded = true;
+  updatePurchase({ intervalWeeks: policy.defaultIntervalWeeks });
+}
 
 export const updatePurchase = (patch: Partial<Purchase>): void => $purchase.set({ ...$purchase.get(), ...patch });
 
@@ -35,11 +50,12 @@ export interface PurchaseView {
 }
 
 /** Everything the page shows that depends on the selection, predicted from the product's price tiers. */
-export function purchaseView(product: PurchasableProduct, purchase: Purchase, policy: RecurringPolicy): PurchaseView {
+export function purchaseView(product: PurchasableProduct, purchase: Purchase, policy: RecurringPolicy | null): PurchaseView {
   const variant = product.variants[Math.min(purchase.variantIndex, product.variants.length - 1)] ?? product.variants[0];
   if (!variant) throw new Error(`Product "${product.handle}" has no variants.`);
-  const recurring = purchase.mode === 'recurring';
-  const unit = unitAmount(variant, purchase.quantity, recurring ? policy.discountPercent : 0);
+  // Without a policy there is no recurring offer: a stale 'recurring' pick still prices as a one-time purchase.
+  const recurring = purchase.mode === 'recurring' && policy !== null;
+  const unit = unitAmount(variant, purchase.quantity, recurring && policy ? policy.discountPercent : 0);
   const base = variant.price.amount;
   return {
     variant,

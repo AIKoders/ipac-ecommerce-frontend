@@ -1,10 +1,11 @@
 import type { Locale } from '@/i18n';
 import { localMedia } from '@/lib/media';
 import { tiersFromBase } from './rules/pricing';
-import { ApiError } from '../../domain';
+import { ApiError, deliveryPolicy } from '../../domain';
 import type {
   Category,
   CategoryRef,
+  DeliveryPolicy,
   Faq,
   Page,
   Post,
@@ -14,6 +15,7 @@ import type {
   ProductBadge,
   ProductQuery,
   ProductSummary,
+  RecurringPolicy,
   StoreSettings,
   Variant,
 } from '../../domain';
@@ -159,12 +161,13 @@ export function createCatalog(locale: Locale) {
       name: storeRow.name,
       legalName: storeRow.legalName,
       currency: CURRENCY,
-      serviceArea: tr(storeRow.serviceArea),
-      freeDeliveryThreshold: money(storeRow.freeDeliveryThreshold),
-      recurring: storeRow.recurring,
       contact: storeRow.contact as StoreSettings['contact'],
       social: storeRow.social,
     }),
+
+    deliveryPolicy: (): DeliveryPolicy => deliveryPolicy(money(storeRow.freeDeliveryThreshold)),
+
+    recurringPolicy: (): RecurringPolicy => storeRow.recurring,
 
     categories: (): Category[] => [...categoryRows].sort((a, b) => a.position - b.position).map(toCategory),
 

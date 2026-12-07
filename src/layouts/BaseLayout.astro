@@ -36,7 +36,7 @@ interface Props {
 
 const { locale, title, description, path, ogKey, ogType, noindex, graph = [], section, activeCategory } = Astro.props;
 const api = getApi(locale);
-const [settings, categories] = await Promise.all([api.store.getSettings(), api.catalog.listCategories()]);
+const [settings, categories, delivery] = await Promise.all([api.store.getSettings(), api.catalog.listCategories(), api.checkout.getDeliveryPolicy()]);
 const tc = translator(common, locale);
 const ts = translator(seo, locale);
 ---
@@ -60,7 +60,7 @@ const ts = translator(seo, locale);
   </head>
   <body data-loading={tc('loading')} data-loading-product={tc('loadingProduct')}>
     <a class="skip" href="#main">{tc('skipToContent')}</a>
-    <Header locale={locale} settings={settings} categories={categories} section={section} activeCategory={activeCategory} />
+    <Header locale={locale} settings={settings} freeDeliveryThreshold={delivery.freeDeliveryThreshold} categories={categories} section={section} activeCategory={activeCategory} />
     <slot />
     <Footer locale={locale} settings={settings} categories={categories} />
     <Loader />
