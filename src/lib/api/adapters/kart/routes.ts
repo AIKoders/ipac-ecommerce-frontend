@@ -29,7 +29,6 @@ export const ROUTES = {
   billing: '/customers/me/billing',
   orders: '/orders',
   order: (number: string) => `/orders/${encodeURIComponent(number)}`,
-  reorder: (id: string) => `/orders/${id}/reorder`,
   subscriptions: '/subscriptions',
   subscription: (id: string) => `/subscriptions/${id}`,
   subscriptionSkip: (id: string) => `/subscriptions/${id}/skip`,

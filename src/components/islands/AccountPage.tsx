@@ -93,12 +93,12 @@ export function AccountPage({ locale, intervals }: Props) {
   }
 
   const loadOverview = () => api.account.getOverview().then(setOverview, fail);
-  const loadSubscriptions = () => api.account.listSubscriptions().then(setSubscriptions, fail);
+  const loadSubscriptions = () => api.orders.listSubscriptions().then(setSubscriptions, fail);
 
   function loadAll(): void {
     void loadOverview();
     void loadSubscriptions();
-    void api.account.listOrders().then(setOrders, fail);
+    void api.orders.listOrders().then(setOrders, fail);
     void api.account.listInvoices().then(setInvoices, fail);
     void api.account.getBilling().then(setBilling, fail);
   }
@@ -172,21 +172,21 @@ export function AccountPage({ locale, intervals }: Props) {
     open: (next) => select(next, 'content'),
     reorder: (order) =>
       void run(order.id, async () => {
-        $cart.set(await api.account.reorder(order.id));
+        $cart.set(await api.cart.addLines(order.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity, intervalWeeks: null }))));
         window.location.assign(to('/cart'));
       }),
     makeRecurring: (order) =>
       void run(order.id, async () => {
-        await api.account.createSubscriptionFromOrder(order.id);
+        await api.orders.createSubscriptionFromOrder(order.id);
         await Promise.all([loadSubscriptions(), loadOverview()]);
         select('recurring', 'content');
       }),
-    skipNext: (subscription) => void change(subscription, () => api.account.skipNextDelivery(subscription.id)),
-    setIntervalWeeks: (subscription, weeks) => void change(subscription, () => api.account.updateSubscription(subscription.id, { intervalWeeks: weeks })),
-    setStatus: (subscription, status) => void change(subscription, () => api.account.updateSubscription(subscription.id, { status })),
+    skipNext: (subscription) => void change(subscription, () => api.orders.skipNextDelivery(subscription.id)),
+    setIntervalWeeks: (subscription, weeks) => void change(subscription, () => api.orders.updateSubscription(subscription.id, { intervalWeeks: weeks })),
+    setStatus: (subscription, status) => void change(subscription, () => api.orders.updateSubscription(subscription.id, { status })),
     cancel: (subscription) =>
       void run(subscription.id, async () => {
-        await api.account.cancelSubscription(subscription.id);
+        await api.orders.cancelSubscription(subscription.id);
         setSubscriptions((list) => list?.filter((item) => item.id !== subscription.id) ?? null);
         // The card and the button that was pressed are gone.
         panel.current?.focus({ preventScroll: true });
