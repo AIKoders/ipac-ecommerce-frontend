@@ -49,7 +49,7 @@ export const GET: APIRoute = async () => {
     `Currency: ${settings.currency}`,
     ...(contact.phone ? [`Phone: ${contact.phone}`] : []),
     ...(contact.email ? [`Email: ${contact.email}`] : []),
-    ...(contact.address ? [`Warehouse: ${contact.address.line1}, ${contact.address.city}, ${contact.address.region} ${contact.address.postalCode}`] : []),
+    ...(contact.address ? [`Warehouse: ${oneLine(contact.address)}`] : []),
   ];
 
   const lines = [

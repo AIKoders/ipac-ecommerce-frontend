@@ -40,16 +40,8 @@ export function siteGraph(locale: Locale, settings: StoreSettings, description: 
     ...(settings.contact.phone ? { telephone: settings.contact.phone } : {}),
     ...(settings.contact.email ? { email: settings.contact.email } : {}),
     ...(settings.contact.address
-      ? {
-          address: {
-            '@type': 'PostalAddress',
-            streetAddress: settings.contact.address.line1,
-            addressLocality: settings.contact.address.city,
-            addressRegion: settings.contact.address.region,
-            postalCode: settings.contact.address.postalCode,
-            addressCountry: settings.contact.address.country,
-          },
-        }
+      ? // The store keeps its address as one text line, which schema.org accepts for `address`; guessing its parts would invent structure.
+        { address: settings.contact.address }
       : {}),
   };
   const website: JsonLd = {

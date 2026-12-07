@@ -19,7 +19,7 @@ const t = translator(footer, locale);
 const tc = translator(common, locale);
 const to = (path: string) => localizePath(locale, path);
 const { address, phone } = settings.contact;
-const legal = [t('legal', { year: new Date().getFullYear() }), address && `${address.line1}, ${address.city}, ${address.region} ${address.postalCode}`, phone].filter(Boolean).join(' · ');
+const legal = [t('legal', { year: new Date().getFullYear() }), address, phone].filter(Boolean).join(' · ');
 ---
 
 <footer class="foot">

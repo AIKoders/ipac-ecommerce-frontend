@@ -17,7 +17,8 @@ export interface StoreSettings {
   contact: {
     phone: string | null;
     email: string | null;
-    address: Address | null;
+    /** One free-text line (Kart defines `store.address` as text, max 300); lines may be separated by a newline. */
+    address: string | null;
   };
   social: {
     facebook: string | null;

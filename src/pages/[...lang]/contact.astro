@@ -21,7 +21,7 @@ const ts = translator(seo, locale);
 const settings = await getApi(locale).store.getSettings();
 // The business has not published its contact details yet: every one of these can be null.
 const { address, phone, email } = settings.contact;
-const addressLines = address ? [[address.line1, address.line2].filter(Boolean).join(', '), `${address.city}, ${address.region} ${address.postalCode}`] : null;
+const addressLines = address ? address.split(/\r?\n/).filter(Boolean) : null;
 const mapsUrl = addressLines && `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressLines.join(', '))}`;
 const url = absoluteUrl(locale, '/contact');
 const graph = [
