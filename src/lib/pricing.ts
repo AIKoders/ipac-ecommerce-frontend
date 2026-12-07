@@ -1,4 +1,4 @@
-import type { PriceTier, Variant } from '@/lib/api/types';
+import type { PriceTier, Variant } from '@/lib/api';
 
 /**
  * Price arithmetic shared by the product page (which shows a live price as the
@@ -23,13 +23,3 @@ export function unitAmount(variant: Pick<Variant, 'priceTiers'>, quantity: numbe
   const base = tierFor(variant.priceTiers, quantity).tier.price.amount;
   return recurringDiscountPercent ? Math.round(base * (1 - recurringDiscountPercent / 100)) : base;
 }
-
-/** The standard volume ladder of the catalog: 5% off from 5 cases, 10% off from 10. */
-export const VOLUME_LADDER = [
-  { minQuantity: 1, factor: 1 },
-  { minQuantity: 5, factor: 0.95 },
-  { minQuantity: 10, factor: 0.9 },
-] as const;
-
-export const tiersFromBase = (amount: number, currency: string): PriceTier[] =>
-  VOLUME_LADDER.map(({ minQuantity, factor }) => ({ minQuantity, price: { amount: Math.round(amount * factor), currency } }));

@@ -1,7 +1,7 @@
 import type { Locale } from '@/i18n';
 import { localMedia } from '@/lib/media';
-import { tiersFromBase } from '@/lib/pricing';
-import { ApiError } from '../errors';
+import { tiersFromBase } from './rules/pricing';
+import { ApiError } from '../../domain';
 import type {
   Category,
   CategoryRef,
@@ -16,7 +16,7 @@ import type {
   ProductSummary,
   StoreSettings,
   Variant,
-} from '../types';
+} from '../../domain';
 import categoryRows from './fixtures/categories.json';
 import faqRows from './fixtures/faqs.json';
 import postRows from './fixtures/posts.json';

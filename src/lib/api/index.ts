@@ -1,7 +1,7 @@
 import type { Locale } from '@/i18n';
 import type { StorefrontApi } from './contracts';
 import { createHttpApi } from './http';
-import { createMockApi } from './mock';
+import { createMockApi } from './adapters/mock';
 
 /**
  * The storefront's only door to its data.
