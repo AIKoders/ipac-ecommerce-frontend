@@ -22,8 +22,9 @@ for (const file of ['.env.local', '.env']) {
 // An impossible mock/Kart plan stops the dev server and the build here, naming
 // the variable, instead of failing later in a shopper's browser. It reads what
 // Vite will inline (loadEnv with the mode's .env files; it lets process.env win),
-// not just the two files above, in the mode Astro will run: `--mode` when given,
-// else production for build and sync, development for dev and check.
+// not just the two files above, in the mode Astro will run: `--mode` for build
+// and dev, production for build, sync and check (which runs sync, ignoring
+// `--mode`), development for dev.
 const planEnv = { ...process.env, ...loadEnv(viteMode(process.argv), process.cwd(), 'PUBLIC_') };
 const planProblems = validatePlan(readPlan(planEnv), planEnv);
 if (planProblems.length) throw new Error(`API plan: ${planProblems.join('; ')}`);
