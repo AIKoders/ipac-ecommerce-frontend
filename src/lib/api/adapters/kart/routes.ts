@@ -24,7 +24,6 @@ export const ROUTES = {
   authVerifyCode: '/auth/email-code/verify',
   authRefresh: '/auth/refresh',
   authSignOut: '/auth/sign-out',
-  me: '/me',
   overview: '/customers/me/overview',
   billing: '/customers/me/billing',
   orders: '/orders',

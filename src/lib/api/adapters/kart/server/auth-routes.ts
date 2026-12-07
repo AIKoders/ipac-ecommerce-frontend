@@ -154,8 +154,12 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
           method: 'POST',
           body: { refresh_token: refreshToken } satisfies KartRefreshBody,
         });
-        // A Kart without KART-340 PR1 would hand back a token whose single-use refresh was already spent: do not store half of it.
-        if (!wire?.customer) throw new ApiError({ code: 'unavailable', status: 502, message: 'Kart answered the refresh without the customer.', reason: 'bad_gateway' });
+        // A rotation without the customer (a Kart without KART-340 PR1) already spent the old refresh token: keep the new one so the
+        // sign-in survives, but cache no access token or customer (the pair is only ever read together) and report the bad answer.
+        if (!wire?.customer) {
+          if (wire?.refresh_token && wire.refresh_expires_at) setSession(cookies, { refreshToken: wire.refresh_token, refreshExpiresAt: wire.refresh_expires_at }, cookieEnv);
+          throw new ApiError({ code: 'unavailable', status: 502, message: 'Kart answered the refresh without the customer.', reason: 'bad_gateway' });
+        }
         const signedIn = toSignedIn(wire);
         storeSession(cookies, signedIn);
         return jsonResponse({ accessToken: signedIn.accessToken, expiresIn: signedIn.expiresIn, customer: signedIn.customer });
@@ -163,6 +167,14 @@ export function createAuthRoutes(deps: AuthRoutesDeps) {
         if (!(error instanceof ApiError)) throw error;
         // Only a refused token ends the session; an outage leaves the cookies for the next try.
         if (error.status === 401 && error.reason === 'invalid_token') clearAuthCookies(cookies, cookieEnv);
+        // A timeout after the request went out: whether Kart rotated the token is unknown. Retrying with the old one would be a
+        // reuse, and Kart revokes the whole family on reuse (ADR 0052 D5), so end the session here instead of keeping a cookie that may be dead.
+        // Revisit when Kart's 60 s grace window lands (KART-340 PR3, option D'): then keeping the cookies and retrying becomes safe.
+        // A failure before anything was sent (a network error) stays a retryable 503 below.
+        if (error.status === 0 && error.reason === 'timeout') {
+          clearAuthCookies(cookies, cookieEnv);
+          return problemResponse(401, { code: 'not_signed_in' });
+        }
         return passThrough(error);
       }
     },

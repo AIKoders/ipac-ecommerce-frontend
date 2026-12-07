@@ -103,6 +103,26 @@ const CUSTOMER_VERSION = 1;
 
 const encode = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
+/** Browsers drop a cookie whose name plus value passes 4096 bytes; stay under it with room for the attributes. */
+const COOKIE_MAX_BYTES = 4000;
+
+/**
+ * The `sub` claim of an access token (Kart sets it to the customer id,
+ * `app/core/shopper_tokens.py`). Decoded without verifying anything: this only
+ * checks that two cookies belong together, Kart still verifies the token.
+ */
+function subjectOf(token: string): string | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const payload: unknown = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'));
+    const sub = payload && typeof payload === 'object' ? (payload as { sub?: unknown }).sub : null;
+    return typeof sub === 'string' ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Stored beside the access token with the same life; skipped when that token is not cached, since the pair is only ever read together. */
 export function setCustomer(jar: CookieJar, customer: Customer, expiresInSeconds: number, env: CookieEnv = {}): void {
   const dev = isDev(env);
@@ -112,10 +132,16 @@ export function setCustomer(jar: CookieJar, customer: Customer, expiresInSeconds
     return;
   }
   const value = encode({ v: CUSTOMER_VERSION, id: customer.id, firstName: customer.firstName, company: customer.company, email: customer.email });
-  jar.set(cookieNames(dev).customer, value, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH, maxAge });
+  const name = cookieNames(dev).customer;
+  // Too big to travel: no cache (and no stale one), so every load rotates instead of the browser silently dropping a half-set pair.
+  if (Buffer.byteLength(name) + Buffer.byteLength(value) > COOKIE_MAX_BYTES) {
+    clearCustomer(jar, env);
+    return;
+  }
+  jar.set(name, value, { httpOnly: true, secure: !dev, sameSite: 'strict', path: AUTH_PATH, maxAge });
 }
 
-/** The cached customer, or null when absent, malformed, from another version or incomplete. */
+/** The cached customer, or null when absent, malformed, from another version, incomplete or not the owner of the cached access token (a mismatch forces a rotation). */
 export function readCustomer(jar: CookieJar, env: CookieEnv = {}): Customer | null {
   const raw = jar.get(cookieNames(isDev(env)).customer)?.value;
   if (!raw) return null;
@@ -125,6 +151,8 @@ export function readCustomer(jar: CookieJar, env: CookieEnv = {}): Customer | nu
     const { v, id, firstName, company, email } = value as Record<string, unknown>;
     if (v !== CUSTOMER_VERSION || typeof id !== 'string' || typeof firstName !== 'string' || typeof email !== 'string') return null;
     if (company !== null && typeof company !== 'string') return null;
+    const access = readAccessToken(jar, env);
+    if (!access || subjectOf(access.token) !== id) return null;
     return { id, firstName, company, email };
   } catch {
     return null;

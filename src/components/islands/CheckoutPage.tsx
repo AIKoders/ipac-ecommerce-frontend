@@ -10,6 +10,7 @@ import { boot } from '@/stores/boot';
 import { $cart, loadCart, setFulfillment } from '@/stores/cart';
 import { $session, isUnavailable, loadSession } from '@/stores/session';
 import { withLoader } from '@/stores/ui';
+import { SessionRetry } from './SessionRetry';
 import { Img, TotalsRows, useMounted } from './shared';
 
 const DELIVERY = {
@@ -105,6 +106,9 @@ export function CheckoutPage({ locale }: { locale: Locale }) {
   );
 
   if (!mounted || !cart || session === undefined) return pending;
+
+  // Kart could not restore the session: the shopper may well be signed in, so the guest form (and its sign-in offer) would be wrong.
+  if (isUnavailable(session)) return <SessionRetry locale={locale} />;
 
   if (cart.lines.length === 0) {
     return (

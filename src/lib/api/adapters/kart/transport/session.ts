@@ -32,8 +32,10 @@ export type RefreshResult = { kind: 'token'; token: string } | { kind: 'signedOu
 
 /** A token is renewed this long before it expires, so a request never leaves with one about to die. */
 const SKEW_MS = 30_000;
-/** A stalled refresh is an outage, not a reason to hold every request forever. */
-/** Above the route's own 20 s wait for Kart, so the server's clean 503 arrives before the browser gives up (D5). */
+/**
+ * A stalled refresh is an outage, not a reason to hold every request forever.
+ * Above the route's own 20 s wait for Kart, so the server's answer arrives before the browser gives up (D5).
+ */
 export const REFRESH_TIMEOUT_MS = 30_000;
 const HINT = /(?:^|;\s*)ipac_signed_in=1(?:;|$)/;
 
@@ -92,7 +94,7 @@ function defaultChannel(): SessionChannel | null {
 }
 
 const isCustomer = (value: unknown): value is Customer =>
-  typeof value === 'object' && value !== null && typeof (value as Customer).id === 'string' && typeof (value as Customer).email === 'string' && typeof (value as Customer).firstName === 'string';
+  typeof value === 'object' && value !== null && typeof (value as Customer).id === 'string' && typeof (value as Customer).email === 'string' && typeof (value as Customer).firstName === 'string' && ((value as Customer).company === null || typeof (value as Customer).company === 'string');
 
 const isToken = (value: unknown): value is Token =>
   typeof value === 'object' && value !== null && typeof (value as Token).value === 'string' && typeof (value as Token).exp === 'number' && isCustomer((value as Token).customer);
@@ -124,8 +126,10 @@ export function createSession(deps: SessionDeps = {}): Session {
   channel?.addEventListener('message', (event) => {
     const message = event.data as { type?: string; token?: unknown } | null;
     if (message?.type === 'token' && isToken(message.token)) {
+      const previous = token?.customer;
       token = message.token;
-      notify(token.customer);
+      // Same comparison as a local refresh: a rotation in another tab is not news for this one.
+      if (!previous || JSON.stringify(previous) !== JSON.stringify(token.customer)) notify(token.customer);
     }
     if (message?.type === 'signed-out') {
       token = null;
