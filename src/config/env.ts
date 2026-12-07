@@ -5,8 +5,10 @@
  * astro.config.ts.
  *
  * Each key is read literally: Vite inlines only the `PUBLIC_*` names it sees, so
- * reading the whole object would ship every one of them (the Kart key included)
- * to the browser even when no group uses Kart.
+ * reading the whole object would ship every one of them to the browser. That
+ * alone does not hide the Kart URL and key: they stay out of the bundle only
+ * while nothing reachable reads them (the Kart adapter, behind its group
+ * constant, and `composition/index.ts`, behind `anyKart`).
  */
 
 export type AppEnv = 'production' | 'staging' | 'development';
