@@ -38,17 +38,17 @@ body { margin: 0; background: var(--bg); line-height: 1.45; }
 .ulr .seg button.on { background: var(--primary); color: #fff; }
 .ulr .list { max-width: 1240px; margin: 18px auto 60px; padding: 0 20px; display: grid; gap: 12px; }
 .ulr .empty { text-align: center; color: var(--mute); }
-.ulr .card { display: grid; grid-template-columns: 1fr 1.5fr; gap: 18px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; border-left: 5px solid var(--line); }
+.ulr .card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 18px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; border-left: 5px solid var(--line); }
 .ulr .card.done { border-left-color: var(--ok); }
 .ulr .rank { display: inline-block; font-size: .8rem; font-weight: 700; color: #fff; background: var(--primary); border-radius: 99px; padding: 2px 9px; }
 .ulr .desc { margin-top: 8px; font-weight: 600; word-break: break-word; }
-.ulr .meta { color: var(--mute); font-size: .85rem; margin-top: 4px; }
+.ulr .meta { color: var(--mute); font-size: .85rem; margin-top: 4px; overflow-wrap: anywhere; }
 .ulr .uside { display: grid; gap: 10px; align-content: start; }
 .ulr .lbl { font-size: .85rem; font-weight: 700; }
 .ulr .lbl.ok { color: var(--ok); } .ulr .lbl.warn { color: var(--warn); } .ulr .lbl.none { color: var(--mute); }
 .ulr .uline { display: flex; gap: 12px; align-items: center; }
 .ulr .uline img { width: 72px; height: 72px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; flex: none; }
-.ulr .u-name { font-weight: 600; font-size: .94rem; } .ulr .u-sku { color: var(--mute); font-size: .8rem; }
+.ulr .u-name { font-weight: 600; font-size: .94rem; overflow-wrap: anywhere; } .ulr .u-sku { color: var(--mute); font-size: .8rem; overflow-wrap: anywhere; }
 .ulr .acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .ulr .opt { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .ulr .opt.sel { border-color: var(--primary); background: var(--sel); }
@@ -94,9 +94,9 @@ body { margin: 0; background: var(--bg); line-height: 1.45; }
 
 /* The grids: exact 2 columns from 900px, alternatives from 1100px (their cards are taller). */
 .ulr .list.grid2 { grid-template-columns: 1fr; align-items: start; }
-@media (min-width: 900px) { .ulr .list.grid2:not(.tall) { grid-template-columns: 1fr 1fr; } }
-@media (min-width: 1100px) { .ulr .list.grid2.tall { grid-template-columns: 1fr 1fr; } }
-.ulr .card { scroll-margin-top: 90px; }
+@media (min-width: 900px) { .ulr .list.grid2:not(.tall) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .ulr .list.grid2.tall { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ulr .card { scroll-margin-top: 130px; }
 .ulr .card:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
 .ulr .card.parked { border-left-color: var(--warn); }
 .ulr .card.exact, .ulr .card.alt { grid-template-columns: 1fr; gap: 12px; }
@@ -109,3 +109,5 @@ body { margin: 0; background: var(--bg); line-height: 1.45; }
 .ulr .diff { font-size: .82rem; color: var(--mute); }
 .ulr .park { padding-top: 2px; }
 @media (max-width: 899px) { .ulr .tools { grid-template-columns: 1fr; } }
+/* Grid and flex children default to min-width:auto, so one unbreakable SKU would stretch the whole column. */
+.ulr .card, .ulr .uside, .ulr .uline > div, .ulr .ipac, .ulr .desc, .ulr .link { min-width: 0; }

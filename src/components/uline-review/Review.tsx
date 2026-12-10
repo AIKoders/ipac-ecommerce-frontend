@@ -8,7 +8,7 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { TABS, confirmCandidates, diffNote, firstPending, isDone, isValidUrl, statusOf, tabCounts, tabOf, toCsv, undoable } from './logic';
+import { TABS, confirmCandidates, diffNote, firstParkedTab, firstPending, isDone, isValidUrl, leftTarget, statusOf, tabCounts, tabOf, toCsv, undoable } from './logic';
 import type { Ans, Status, Tab } from './logic';
 
 type Match = { sku: string; name: string; url: string; image: string | null };
@@ -65,6 +65,7 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
   const [batch, setBatch] = useState<Batch | null>(null);
   const [focusRank, setFocusRank] = useState<number | null>(null);
   const [contMsg, setContMsg] = useState('');
+  const msgTimer = useRef(0);
   const timers = useRef<Record<number, number>>({});
   // Per rank: the newest write's number (a stale completion must not touch the badge), the answer
   // still waiting on its debounce, the last answer given (what Retry re-sends) and the write queue.
@@ -180,7 +181,11 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
       if (!answersRef.current[rank] && p.match) {
         const a: Answer = { decision: 'confirmed', sku: p.match.sku, url: p.match.url, note: '' };
         written[rank] = a;
-        if (!(await save(rank, a, { immediate: true, pin: false }))) failed++;
+        if (!(await save(rank, a, { immediate: true, pin: false }))) {
+          failed++;
+          // Pinned so the card stays listed under "To review" with its Not saved badge and Retry.
+          setPinned((s) => new Set(s).add(rank));
+        }
       }
       finished++;
       setBatch({ phase: 'running', written, total: todo.length, finished, failed });
@@ -221,12 +226,31 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
     document.getElementById(`ulr-tab-${t}`)?.focus();
   };
 
+  const say = (m: string) => {
+    clearTimeout(msgTimer.current);
+    setContMsg(m);
+    if (m) msgTimer.current = window.setTimeout(() => setContMsg(''), 4000);
+  };
+
+  const NEXT_MSG = { todo: '', invalid: 'Next: paste the link', help: 'Next: marked as needing help', later: 'Next: marked for later' };
   const goToPending = () => {
     const f = firstPending(products, answers);
-    if (!f) { setContMsg('Everything answered'); window.setTimeout(() => setContMsg(''), 4000); return; }
-    setContMsg('');
+    if (!f) { say('Everything answered'); return; }
+    say(NEXT_MSG[f.reason]);
     changeTab(f.tab); setFilter('all'); setQ('');
     setFocusRank(f.rank);
+  };
+
+  const showLeft = () => {
+    const t = leftTarget(products, answers);
+    if (!t) return;
+    changeTab(t.tab); setFilter(t.filter); setQ('');
+  };
+
+  const showParked = (status: 'later' | 'help') => {
+    const t = firstParkedTab(products, answers, status);
+    if (!t) return;
+    changeTab(t); setFilter(status); setQ('');
   };
 
   // After the tab and filters have rendered, bring the card into view and focus it.
@@ -293,11 +317,13 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
               <span><strong>{done}</strong> of {products.length} reviewed</span>
               <span class="chip later">{later} for later</span>
               <span class="chip help">{help} need help</span>
+              {later > 0 && <button class="btn sm" onClick={() => showParked('later')}>See later ({later})</button>}
+              {help > 0 && <button class="btn sm" onClick={() => showParked('help')}>See needs help ({help})</button>}
             </div>
             <div class="bar"><span style={{ width: `${(done / products.length) * 100}%` }} /></div>
             {allDone
               ? <p class="alldone" role="status">All done - thank you!</p>
-              : <button class="btn sm left" onClick={() => { changeFilter('todo'); }}>Show what’s left</button>}
+              : <button class="btn sm left" onClick={showLeft}>Show what’s left</button>}
           </div>
           <div class="tools">
             <input type="search" value={q} onInput={(e) => changeQ((e.currentTarget as HTMLInputElement).value)} placeholder="Search by #, SKU or description" aria-label="Search" />
@@ -344,8 +370,8 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
             {batch && (
               <p class="batchmsg" role="status">
                 {batch.phase === 'running' && `Working… ${batch.finished} of ${batch.total}`}
-                {batch.phase === 'done' && <>Confirmed {Object.keys(batch.written).length}.{batch.failed > 0 && ` ${batch.failed} not saved: use Retry on those cards.`} {undoCount > 0 && <button class="retry" onClick={undoBatch}>Undo</button>}</>}
-                {batch.phase === 'undone' && `Undone ${batch.total}.${batch.failed > 0 ? ` ${batch.failed} not saved: use Retry on those cards.` : ''}`}
+                {batch.phase === 'done' && <>Confirmed {Object.keys(batch.written).length - batch.failed}.{batch.failed > 0 && ` ${batch.failed} could not be saved - use Retry on those cards.`} {undoCount > 0 && <button class="retry" onClick={undoBatch}>Undo</button>}</>}
+                {batch.phase === 'undone' && `Undone ${batch.total}.${batch.failed > 0 ? ` ${batch.failed} could not be saved - use Retry on those cards.` : ''}`}
               </p>
             )}
           </div>
