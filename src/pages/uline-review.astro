@@ -1,0 +1,44 @@
+---
+/**
+ * TEMPORARY: delete with src/components/uline-review, src/data/uline-review,
+ * src/lib/uline-review.ts and src/styles/uline-review.css once the owner has
+ * finished the review.
+ * Internal, English-only, noindex page for one person, talking straight to a
+ * Supabase project. Exceptions to the storefront's rules, on purpose: no
+ * BaseLayout (own minimal document, no header or footer), no locale routing
+ * (single /uline-review path), data not through getApi, copy without i18n JSON,
+ * own CSS without the brand tokens. Not in the sitemap, disallowed in robots.txt.
+ * Staging only: in production (PUBLIC_INDEXABLE=true) it answers 404.
+ */
+import { env } from '@/config/env';
+import Review from '@/components/uline-review/Review';
+import products from '@/data/uline-review/products.json';
+import { REVIEW_SUPABASE_ORIGIN, reviewPageEnabled } from '@/lib/uline-review';
+import '@/styles/uline-review.css';
+
+export const prerender = true;
+
+// A prerendered page that answers an empty 4xx is skipped by the build (no file
+// is written), so production serves the storefront's own 404 and the product
+// list never reaches production HTML. The island below is never rendered.
+if (!reviewPageEnabled(env.indexable)) return new Response(null, { status: 404 });
+
+// Page-scoped, not global: Astro merges this into the page's own CSP meta, so
+// only this route may reach Supabase (img.uline.com is already covered by img-src https:).
+Astro.csp?.insertDirective(`connect-src ${REVIEW_SUPABASE_ORIGIN}`);
+
+const supabaseUrl = import.meta.env.PUBLIC_SUPABASE_URL ?? '';
+const anonKey = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? '';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Product match review</title>
+  </head>
+  <body>
+    <Review client:load products={products as any} supabaseUrl={supabaseUrl} anonKey={anonKey} />
+  </body>
+</html>
