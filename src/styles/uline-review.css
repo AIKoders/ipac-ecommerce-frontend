@@ -1,0 +1,66 @@
+/*
+ * TEMPORARY: delete with the review page once the owner has finished.
+ * Exceptions to the storefront's rules, on purpose: this standalone page has
+ * its own palette instead of the brand tokens, because it is an internal tool
+ * for one person and shares nothing with the shop's design system.
+ * Every rule is scoped under .ulr (the page wrapper) so these generic class
+ * names (.card, .btn, .top, .list) cannot touch any other page.
+ * Dark follows the system by default with no script; [data-theme] is the
+ * owner's stored choice, applied by the island after mount.
+ */
+:root { --head:#1f3a5f; --primary:#1f3a5f; --ink:#1c2430; --mute:#5d6b7e; --line:#dfe4ec; --bg:#f5f7fa; --card:#fff; --soft:#f8fafc; --sel:#eef3fa; --track:#e7ecf3; --ok:#2e7d32; --warn:#b26a00; --no:#b3261e; --yes-bg:#e6f4ea; --no-bg:#fdecea; --link:#1155cc; color-scheme: light; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --head:#cfe0f7; --primary:#3b6aa8; --ink:#e6ebf2; --mute:#9aa8bb; --line:#2c3748; --bg:#0f141b; --card:#171e28; --soft:#131a23; --sel:#1b2a40; --track:#243044; --ok:#6fcf76; --warn:#f0a73a; --no:#ff8a80; --yes-bg:#14301a; --no-bg:#3a1816; --link:#7fb0ff; color-scheme: dark; } }
+:root[data-theme=dark] { --head:#cfe0f7; --primary:#3b6aa8; --ink:#e6ebf2; --mute:#9aa8bb; --line:#2c3748; --bg:#0f141b; --card:#171e28; --soft:#131a23; --sel:#1b2a40; --track:#243044; --ok:#6fcf76; --warn:#f0a73a; --no:#ff8a80; --yes-bg:#14301a; --no-bg:#3a1816; --link:#7fb0ff; color-scheme: dark; }
+:root[data-theme=light] { color-scheme: light; }
+.ulr, .ulr * { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); line-height: 1.45; }
+.ulr h1 { margin: 0 0 4px; font-size: 1.4rem; color: var(--head); }
+.ulr a { color: var(--link); }
+.ulr input[type=url], .ulr input[type=text], .ulr input[type=search] { width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: var(--card); color: var(--ink); }
+.ulr input:focus-visible, .ulr button:focus-visible, .ulr a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.ulr .btn { padding: 8px 12px; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; font: inherit; cursor: pointer; }
+.ulr .btn:hover { border-color: var(--primary); }
+.ulr .btn.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.ulr .btn:disabled { opacity: .6; cursor: not-allowed; }
+.ulr .btn.yes { background: var(--yes-bg); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.ulr .btn.no { background: var(--no-bg); border-color: var(--no); color: var(--no); font-weight: 600; }
+.ulr .gate { max-width: 380px; margin: 14vh auto; padding: 0 20px; text-align: center; }
+.ulr .err { color: var(--no); }
+.ulr .top { background: var(--card); border-bottom: 1px solid var(--line); }
+.ulr .top-in { max-width: 980px; margin: 0 auto; padding: 14px 20px; display: grid; gap: 10px; }
+.ulr .sub { margin: 0; color: var(--mute); font-size: .92rem; }
+.ulr .progress { font-size: .92rem; }
+.ulr .bar { height: 8px; background: var(--track); border-radius: 99px; margin-top: 6px; overflow: hidden; }
+.ulr .bar span { display: block; height: 100%; background: var(--ok); transition: width .25s; }
+.ulr .tools { display: grid; gap: 8px; grid-template-columns: 1fr auto auto; align-items: center; }
+.ulr .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.ulr .seg button { border: 0; background: var(--card); color: var(--ink); padding: 8px 12px; font: inherit; cursor: pointer; }
+.ulr .seg button.on { background: var(--primary); color: #fff; }
+.ulr .list { max-width: 980px; margin: 18px auto 60px; padding: 0 20px; display: grid; gap: 12px; }
+.ulr .empty { text-align: center; color: var(--mute); }
+.ulr .card { display: grid; grid-template-columns: 1fr 1.5fr; gap: 18px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; border-left: 5px solid var(--line); }
+.ulr .card.done { border-left-color: var(--ok); }
+.ulr .rank { display: inline-block; font-size: .8rem; font-weight: 700; color: #fff; background: var(--primary); border-radius: 99px; padding: 2px 9px; }
+.ulr .desc { margin-top: 8px; font-weight: 600; word-break: break-word; }
+.ulr .meta { color: var(--mute); font-size: .85rem; margin-top: 4px; }
+.ulr .uside { display: grid; gap: 10px; align-content: start; }
+.ulr .lbl { font-size: .85rem; font-weight: 700; }
+.ulr .lbl.ok { color: var(--ok); } .ulr .lbl.warn { color: var(--warn); } .ulr .lbl.none { color: var(--mute); }
+.ulr .uline { display: flex; gap: 12px; align-items: center; }
+.ulr .uline img { width: 72px; height: 72px; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; flex: none; }
+.ulr .u-name { font-weight: 600; font-size: .94rem; } .ulr .u-sku { color: var(--mute); font-size: .8rem; }
+.ulr .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ulr .opt { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.ulr .opt.sel { border-color: var(--primary); background: var(--sel); }
+.ulr .opt input { flex: none; }
+.ulr .link { display: grid; gap: 8px; padding: 10px; background: var(--soft); border: 1px dashed var(--line); border-radius: 10px; }
+.ulr .link label { display: grid; gap: 4px; font-size: .85rem; color: var(--mute); }
+.ulr .foot { display: flex; justify-content: space-between; align-items: center; min-height: 22px; font-size: .82rem; }
+.ulr .st.saved { color: var(--ok); } .ulr .st.error { color: var(--no); } .ulr .st.saving { color: var(--mute); }
+.ulr .clear { border: 0; background: none; color: var(--mute); text-decoration: underline; cursor: pointer; font: inherit; }
+@media (min-width: 761px) { .ulr .top { position: sticky; top: 0; z-index: 5; } }
+@media (max-width: 760px) { .ulr .card { grid-template-columns: 1fr; } .ulr .tools { grid-template-columns: 1fr; } }
+
+.ulr .theme { position: fixed; right: 16px; bottom: 16px; z-index: 10; padding: 9px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: .88rem; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.18); }
+.ulr .theme:hover { border-color: var(--primary); }
+
