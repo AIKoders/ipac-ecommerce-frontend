@@ -8,6 +8,7 @@
  */
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { isDone, isValidUrl, toCsv } from './logic';
 
 type Match = { sku: string; name: string; url: string; image: string | null };
 type Product = {
@@ -18,8 +19,6 @@ type Answer = { decision: 'confirmed' | 'alt' | 'custom' | 'na'; sku: string; ur
 type Props = { products: Product[]; supabaseUrl: string; anonKey: string };
 
 const Shell = ({ children }: { children: ComponentChildren }) => <div class="ulr">{children}</div>;
-
-const isDone = (a?: Answer) => !!a && (a.decision !== 'custom' || a.url.trim().length > 0);
 
 /**
  * Theme follows the system through CSS (prefers-color-scheme) with no head script, which the CSP
@@ -58,11 +57,19 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
   const [filter, setFilter] = useState<'all' | 'todo' | 'done'>('all');
   const [q, setQ] = useState('');
   const [saving, setSaving] = useState<Record<number, 'saving' | 'saved' | 'error'>>({});
+  // Ranks touched since the filter or search last changed: they stay listed so a card does not vanish mid-typing.
+  const [pinned, setPinned] = useState<Set<number>>(new Set());
   const timers = useRef<Record<number, number>>({});
+  // Per rank: the newest write's number (a stale completion must not touch the badge), the answer
+  // still waiting on its debounce, the last answer given (what Retry re-sends) and the write queue.
+  const seq = useRef<Record<number, number>>({});
+  const pending = useRef<Record<number, { a: Answer | null }>>({});
+  const latest = useRef<Record<number, { a: Answer | null }>>({});
+  const chain = useRef<Record<number, Promise<unknown>>>({});
 
-  const rpc = async (fn: string, body: object = {}) => {
+  const rpc = async (fn: string, body: object = {}, keepalive = false) => {
     const r = await fetch(`${supabaseUrl}/rest/v1/rpc/${fn}`, {
-      method: 'POST', headers: { 'content-type': 'application/json', apikey: anonKey, authorization: `Bearer ${anonKey}` }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'content-type': 'application/json', apikey: anonKey, authorization: `Bearer ${anonKey}` }, body: JSON.stringify(body), keepalive,
     });
     if (!r.ok) throw new Error(String(r.status));
     return r.status === 204 ? null : r.json();
@@ -79,35 +86,79 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
 
   useEffect(() => { load(); }, []);
 
+  const send = async (rank: number, a: Answer | null, n: number, keepalive = false) => {
+    try {
+      await rpc('review_save', { p_rank: rank, p_decision: a?.decision ?? null, p_sku: a?.sku ?? null, p_url: a?.url ?? null, p_note: a?.note ?? null }, keepalive);
+      if (seq.current[rank] === n) setSaving((s) => ({ ...s, [rank]: 'saved' }));
+    } catch { if (seq.current[rank] === n) setSaving((s) => ({ ...s, [rank]: 'error' })); }
+  };
+
+  // Writes for one rank run one after another so an older request can never land after a newer one.
+  const enqueue = (rank: number, a: Answer | null, keepalive = false) => {
+    const n = seq.current[rank] ?? 0;
+    if (keepalive) { void send(rank, a, n, true); return; }
+    chain.current[rank] = (chain.current[rank] ?? Promise.resolve()).then(() => send(rank, a, n));
+  };
+
+  const flush = (rank: number, keepalive = false) => {
+    clearTimeout(timers.current[rank]);
+    const p = pending.current[rank];
+    if (!p) return;
+    delete pending.current[rank];
+    enqueue(rank, p.a, keepalive);
+  };
+
   const save = (rank: number, a: Answer | null) => {
     setAnswers((prev) => { const n = { ...prev }; if (a) n[rank] = a; else delete n[rank]; return n; });
+    setPinned((p) => (p.has(rank) ? p : new Set(p).add(rank)));
+    seq.current[rank] = (seq.current[rank] ?? 0) + 1;
+    pending.current[rank] = latest.current[rank] = { a };
     setSaving((s) => ({ ...s, [rank]: 'saving' }));
     clearTimeout(timers.current[rank]);
-    timers.current[rank] = window.setTimeout(async () => {
-      try {
-        await rpc('review_save', { p_rank: rank, p_decision: a?.decision ?? null, p_sku: a?.sku ?? null, p_url: a?.url ?? null, p_note: a?.note ?? null });
-        setSaving((s) => ({ ...s, [rank]: 'saved' }));
-      } catch { setSaving((s) => ({ ...s, [rank]: 'error' })); }
-    }, 500);
+    timers.current[rank] = window.setTimeout(() => flush(rank), 500);
   };
+
+  // Retry sends the answer as it is now, from the ref, not whatever the card last rendered.
+  const retry = (rank: number) => {
+    const l = latest.current[rank];
+    if (!l) return;
+    seq.current[rank] = (seq.current[rank] ?? 0) + 1;
+    setSaving((s) => ({ ...s, [rank]: 'saving' }));
+    enqueue(rank, l.a);
+  };
+
+  // Closing the tab inside the debounce window would lose the last edit; keepalive lets the request outlive the page.
+  useEffect(() => {
+    const flushAll = () => { for (const r of Object.keys(pending.current)) flush(Number(r), true); };
+    const onVis = () => { if (document.visibilityState === 'hidden') flushAll(); };
+    addEventListener('pagehide', flushAll);
+    document.addEventListener('visibilitychange', onVis);
+    return () => { removeEventListener('pagehide', flushAll); document.removeEventListener('visibilitychange', onVis); };
+  }, []);
+
+  const changeFilter = (f: 'all' | 'todo' | 'done') => { setFilter(f); setPinned(new Set()); };
+  const changeQ = (v: string) => { setQ(v); setPinned(new Set()); };
 
   const done = products.filter((p) => isDone(answers[p.rank])).length;
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
     return products.filter((p) => {
       const d = isDone(answers[p.rank]);
-      if (filter === 'todo' && d) return false;
-      if (filter === 'done' && !d) return false;
+      if (!pinned.has(p.rank)) {
+        if (filter === 'todo' && d) return false;
+        if (filter === 'done' && !d) return false;
+      }
       return !t || `${p.rank} ${p.sku} ${p.description}`.toLowerCase().includes(t);
     });
-  }, [products, answers, filter, q]);
+  }, [products, answers, filter, q, pinned]);
 
   const exportCsv = () => {
-    const esc = (v: string | number) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = [['Rank', 'IPAC SKU', 'IPAC description', 'Decision', 'Uline SKU', 'Uline URL', 'Note']].concat(
       products.map((p) => { const a = answers[p.rank]; return [String(p.rank), p.sku, p.description, a?.decision ?? 'pending', a?.sku ?? '', a?.url ?? '', a?.note ?? '']; }));
-    const blob = new Blob([rows.map((r) => r.map(esc).join(',')).join('\n')], { type: 'text/csv' });
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'ipac-uline-review.csv'; a.click();
+    const blob = new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'ipac-uline-review.csv'; a.click();
+    URL.revokeObjectURL(url);
   };
 
   // Answers must load before the list shows: otherwise a save could overwrite what was already stored.
@@ -138,10 +189,10 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
             <div class="bar"><span style={{ width: `${(done / products.length) * 100}%` }} /></div>
           </div>
           <div class="tools">
-            <input type="search" value={q} onInput={(e) => setQ((e.currentTarget as HTMLInputElement).value)} placeholder="Search by #, SKU or description" aria-label="Search" />
+            <input type="search" value={q} onInput={(e) => changeQ((e.currentTarget as HTMLInputElement).value)} placeholder="Search by #, SKU or description" aria-label="Search" />
             <div class="seg" role="group" aria-label="Filter">
               {(['all', 'todo', 'done'] as const).map((f) => (
-                <button class={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>{f === 'all' ? 'All' : f === 'todo' ? 'To review' : 'Reviewed'}</button>
+                <button class={filter === f ? 'on' : ''} onClick={() => changeFilter(f)}>{f === 'all' ? 'All' : f === 'todo' ? 'To review' : 'Reviewed'}</button>
               ))}
             </div>
             <button class="btn" onClick={exportCsv}>Download answers (CSV)</button>
@@ -151,7 +202,7 @@ function Form({ products, supabaseUrl, anonKey }: Props) {
 
       <section class="list">
         {list.length === 0 && <p class="empty">Nothing here with this filter.</p>}
-        {list.map((p) => <Card key={p.rank} p={p} a={answers[p.rank]} st={saving[p.rank]} onChange={(a) => save(p.rank, a)} />)}
+        {list.map((p) => <Card key={p.rank} p={p} a={answers[p.rank]} st={saving[p.rank]} onChange={(a) => save(p.rank, a)} onRetry={() => retry(p.rank)} />)}
       </section>
     </main>
   </Shell>);
@@ -173,6 +224,7 @@ function LinkField({ a, onChange, label }: { a: Answer; onChange: (a: Answer) =>
       <label>{label}
         <input type="url" value={a.url} placeholder="https://www.uline.com/Product/Detail/…" onInput={(e) => onChange({ ...a, url: (e.currentTarget as HTMLInputElement).value })} />
       </label>
+      {a.url.trim() && !isValidUrl(a.url) && <p class="hint" role="status">Paste a full link starting with http:// or https://</p>}
       <label>Note (optional)
         <input type="text" value={a.note} maxLength={300} onInput={(e) => onChange({ ...a, note: (e.currentTarget as HTMLInputElement).value })} />
       </label>
@@ -180,7 +232,7 @@ function LinkField({ a, onChange, label }: { a: Answer; onChange: (a: Answer) =>
   );
 }
 
-function Card({ p, a, st, onChange }: { p: Product; a?: Answer; st?: string; onChange: (a: Answer | null) => void }) {
+function Card({ p, a, st, onChange, onRetry }: { p: Product; a?: Answer; st?: string; onChange: (a: Answer | null) => void; onRetry: () => void }) {
   const set = (decision: Answer['decision'], sku = '', url = '') => onChange({ decision, sku, url, note: a?.note ?? '' });
   const cur = a?.decision;
   return (
@@ -230,7 +282,7 @@ function Card({ p, a, st, onChange }: { p: Product; a?: Answer; st?: string; onC
         </>)}
 
         <div class="foot">
-          <span class={`st ${st ?? ''}`}>{st === 'saving' ? 'Saving…' : st === 'saved' ? 'Saved ✓' : st === 'error' ? 'Not saved — retry' : cur === 'custom' && !isDone(a) ? 'Paste the link to finish' : ''}</span>
+          <span class={`st ${st ?? ''}`}>{st === 'saving' ? 'Saving…' : st === 'saved' ? 'Saved ✓' : st === 'error' ? 'Not saved' : cur === 'custom' && !isDone(a) ? 'Paste the link to finish' : ''}{st === 'error' && <> <button class="retry" onClick={onRetry}>Retry</button></>}</span>
           {a && <button class="clear" onClick={() => onChange(null)}>Clear answer</button>}
         </div>
       </div>
