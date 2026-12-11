@@ -4,8 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { confirm } from '@/i18n/ns/confirm';
-import { getApi, isApiError } from '@/lib/api';
-import type { Order } from '@/lib/api/types';
+import { getApi, isApiError, type Order } from '@/lib/api';
 import { formatMoney, formatWeekday } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $session } from '@/stores/session';
@@ -36,7 +35,7 @@ export function ConfirmationPage({ locale }: { locale: Locale }) {
     }
     let stale = false;
     getApi(locale)
-      .account.getOrder(number)
+      .orders.getOrder(number)
       .then((order) => {
         if (!stale) setState({ status: 'ready', order });
       })

@@ -1,5 +1,5 @@
 import { intlLocale, type Locale } from '@/i18n';
-import type { Money } from '@/lib/api/types';
+import type { Money } from '@/lib/api';
 
 const DAY = 86_400_000;
 const currencyFormatters = new Map<string, Intl.NumberFormat>();
@@ -14,6 +14,12 @@ export function formatMoney(money: Money, locale: Locale): string {
   }
   return formatter.format(money.amount / 100);
 }
+
+/** A stored address is free text with line breaks; its lines, trimmed and without blanks. */
+export const addressLines = (address: string): string[] => address.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+/** The same address on one line, for places that cannot break it (footer, maps query, llms.txt). */
+export const addressOneLine = (address: string): string => addressLines(address).join(', ');
 
 export const usd = (amount: number): Money => ({ amount, currency: 'USD' });
 

@@ -3,7 +3,7 @@ import { Icon } from '@/components/ui/Icon';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import type { AccountOverview, NextDelivery, Order, RestockSuggestion } from '@/lib/api/types';
+import type { AccountOverview, NextDelivery, Order, RestockSuggestion } from '@/lib/api';
 import { formatDate, formatMoney, formatWeekday } from '@/lib/format';
 import { $cart, addToCart, oneTimeLine, setQuantity } from '@/stores/cart';
 import { ProductCard } from '../ProductCard';

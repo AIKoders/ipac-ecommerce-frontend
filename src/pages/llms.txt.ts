@@ -3,8 +3,8 @@ import { site } from '@/config/site';
 import { translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { seo } from '@/i18n/ns/seo';
-import { getApi, type ProductSummary, type StorefrontApi } from '@/lib/api';
-import { formatMoney } from '@/lib/format';
+import { getApi, listAll, type ProductSummary } from '@/lib/api';
+import { addressOneLine, formatMoney } from '@/lib/format';
 import { absoluteUrl } from '@/lib/seo';
 
 export const prerender = true;
@@ -22,37 +22,34 @@ const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
 /** `- [label](url): note`, the link-list item the format expects. */
 const item = (label: string, url: string, note?: string): string => `- [${oneLine(label).replace(/[[\]]/g, '\\$&')}](${url})${note ? `: ${oneLine(note)}` : ''}`;
 
-async function listAllProducts(api: StorefrontApi): Promise<ProductSummary[]> {
-  const products: ProductSummary[] = [];
-  let cursor: string | undefined;
-  do {
-    const page = await api.catalog.listProducts({ limit: 100, cursor });
-    products.push(...page.items);
-    cursor = page.hasMore ? (page.nextCursor ?? undefined) : undefined;
-  } while (cursor);
-  return products;
-}
-
 export const GET: APIRoute = async () => {
   const locale: Locale = 'en';
   const api = getApi(locale);
-  const [settings, categories, products, posts] = await Promise.all([api.store.getSettings(), api.catalog.listCategories(), listAllProducts(api), api.content.listPosts()]);
+  const [settings, delivery, recurring, categories, products, posts] = await Promise.all([
+    api.store.getSettings(),
+    api.checkout.getDeliveryPolicy(),
+    api.orders.getRecurringPolicy(),
+    api.catalog.listCategories(),
+    listAll((cursor) => api.catalog.listProducts({ limit: 100, cursor })),
+    api.content.listPosts(),
+  ]);
   const tc = translator(common, locale);
   const ts = translator(seo, locale);
   const url = (path: string) => absoluteUrl(locale, path);
   const money = (amount: ProductSummary['price']) => formatMoney(amount, locale);
 
-  const { recurring, contact } = settings;
-  const intervals = new Intl.ListFormat(locale, { type: 'disjunction' }).format(recurring.intervalWeeks.map(String));
+  const { contact } = settings;
+  const { freeDeliveryThreshold } = delivery;
+  const intervals = recurring && new Intl.ListFormat(locale, { type: 'disjunction' }).format(recurring.intervalWeeks.map(String));
   const facts = [
     `Legal name: ${settings.legalName}`,
-    `Service area: ${settings.serviceArea}`,
-    `${tc('freeLocalDelivery')} on orders over ${money(settings.freeDeliveryThreshold).replace(/\.00$/, '')}`,
-    `${tc('recurringOrders')}: ${recurring.discountPercent}% off, delivered every ${intervals} weeks`,
+    `Service area: ${tc('serviceArea')}`,
+    ...(freeDeliveryThreshold ? [`${tc('freeLocalDelivery')} on orders over ${money(freeDeliveryThreshold).replace(/\.00$/, '')}`] : []),
+    ...(recurring ? [`${tc('recurringOrders')}: ${recurring.discountPercent}% off, delivered every ${intervals} weeks`] : []),
     `Currency: ${settings.currency}`,
     ...(contact.phone ? [`Phone: ${contact.phone}`] : []),
     ...(contact.email ? [`Email: ${contact.email}`] : []),
-    ...(contact.address ? [`Warehouse: ${contact.address.line1}, ${contact.address.city}, ${contact.address.region} ${contact.address.postalCode}`] : []),
+    ...(contact.address ? [`Warehouse: ${addressOneLine(contact.address)}`] : []),
   ];
 
   const lines = [

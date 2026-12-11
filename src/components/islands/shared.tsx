@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
-import type { Media, Totals } from '@/lib/api/types';
+import type { Media, Totals } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 
 /**

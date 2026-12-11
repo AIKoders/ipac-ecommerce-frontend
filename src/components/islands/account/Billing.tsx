@@ -1,9 +1,8 @@
 import { Icon } from '@/components/ui/Icon';
-import { env } from '@/config/env';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import type { Address, BillingProfile, Customer, Invoice } from '@/lib/api/types';
+import { apiPlan, type Address, type BillingProfile, type Customer, type Invoice } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 
 interface Props {
@@ -20,7 +19,7 @@ export function Billing({ locale, customer, billing, invoices }: Props) {
   const contact = localizePath(locale, '/contact');
   const { card } = billing;
   // The mock's card is not anyone's: it is labelled as a sample instead of by its brand.
-  const sample = env.apiMode === 'mock';
+  const sample = apiPlan.account === 'mock';
 
   return (
     <>

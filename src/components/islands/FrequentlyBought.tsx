@@ -1,6 +1,6 @@
 import { localizePath, translator, type Locale } from '@/i18n';
 import { product as productMessages } from '@/i18n/ns/product';
-import type { ProductSummary } from '@/lib/api/types';
+import type { ProductSummary } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { addToCart } from '@/stores/cart';
 import { Img } from './shared';

@@ -6,18 +6,18 @@ import { intlLocale, localizePath, translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
 import { header } from '@/i18n/ns/header';
-import { getApi, isApiError } from '@/lib/api';
-import type { AccountOverview, BillingProfile, Invoice, NextDelivery, Order, Subscription } from '@/lib/api/types';
+import { getApi, isApiError, type AccountOverview, type BillingProfile, type Invoice, type NextDelivery, type Order, type Subscription } from '@/lib/api';
 import { formatMoney, formatShortDate } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart } from '@/stores/cart';
-import { $session, signOut } from '@/stores/session';
+import { $session, isUnavailable, signOut } from '@/stores/session';
 import { Billing } from './account/Billing';
 import { Details } from './account/Details';
 import { isTab, type AccountActions, type Tab } from './account/model';
 import { Orders } from './account/Orders';
 import { Overview } from './account/Overview';
 import { Recurring } from './account/Recurring';
+import { SessionRetry } from './SessionRetry';
 import { intervalLabel } from './shared';
 
 /**
@@ -43,7 +43,7 @@ const HEADER_OFFSET = 100;
 
 interface Props {
   locale: Locale;
-  /** The schedules a recurring order can be set to, in weeks (a store setting). */
+  /** The schedules a recurring order can be set to, in weeks (from the orders port's recurring policy). */
   intervals: number[];
 }
 
@@ -94,12 +94,12 @@ export function AccountPage({ locale, intervals }: Props) {
   }
 
   const loadOverview = () => api.account.getOverview().then(setOverview, fail);
-  const loadSubscriptions = () => api.account.listSubscriptions().then(setSubscriptions, fail);
+  const loadSubscriptions = () => api.orders.listSubscriptions().then(setSubscriptions, fail);
 
   function loadAll(): void {
     void loadOverview();
     void loadSubscriptions();
-    void api.account.listOrders().then(setOrders, fail);
+    void api.orders.listOrders().then(setOrders, fail);
     void api.account.listInvoices().then(setInvoices, fail);
     void api.account.getBilling().then(setBilling, fail);
   }
@@ -173,21 +173,21 @@ export function AccountPage({ locale, intervals }: Props) {
     open: (next) => select(next, 'content'),
     reorder: (order) =>
       void run(order.id, async () => {
-        $cart.set(await api.account.reorder(order.id));
+        $cart.set(await api.cart.addLines(order.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity, intervalWeeks: null }))));
         window.location.assign(to('/cart'));
       }),
     makeRecurring: (order) =>
       void run(order.id, async () => {
-        await api.account.createSubscriptionFromOrder(order.id);
+        await api.orders.createSubscriptionFromOrder(order.id);
         await Promise.all([loadSubscriptions(), loadOverview()]);
         select('recurring', 'content');
       }),
-    skipNext: (subscription) => void change(subscription, () => api.account.skipNextDelivery(subscription.id)),
-    setIntervalWeeks: (subscription, weeks) => void change(subscription, () => api.account.updateSubscription(subscription.id, { intervalWeeks: weeks })),
-    setStatus: (subscription, status) => void change(subscription, () => api.account.updateSubscription(subscription.id, { status })),
+    skipNext: (subscription) => void change(subscription, () => api.orders.skipNextDelivery(subscription.id)),
+    setIntervalWeeks: (subscription, weeks) => void change(subscription, () => api.orders.updateSubscription(subscription.id, { intervalWeeks: weeks })),
+    setStatus: (subscription, status) => void change(subscription, () => api.orders.updateSubscription(subscription.id, { status })),
     cancel: (subscription) =>
       void run(subscription.id, async () => {
-        await api.account.cancelSubscription(subscription.id);
+        await api.orders.cancelSubscription(subscription.id);
         setSubscriptions((list) => list?.filter((item) => item.id !== subscription.id) ?? null);
         // The card and the button that was pressed are gone.
         panel.current?.focus({ preventScroll: true });
@@ -204,6 +204,17 @@ export function AccountPage({ locale, intervals }: Props) {
       leaving.current = false;
       setFailed(true);
     }
+  }
+
+  // Kart could not be reached: the shopper is still signed in, so nothing redirects and nothing signs out.
+  if (tab !== null && isUnavailable(session)) {
+    return (
+      <main id="main" class="page">
+        <div class="wrap">
+          <SessionRetry locale={locale} />
+        </div>
+      </main>
+    );
   }
 
   if (tab === null || !customer) {
@@ -234,7 +245,7 @@ export function AccountPage({ locale, intervals }: Props) {
   else if (tab === 'orders' && orders) content = <Orders locale={locale} orders={orders} actions={actions} busy={busy} />;
   else if (tab === 'recurring' && subscriptions) content = <Recurring locale={locale} subscriptions={subscriptions} intervals={intervals} actions={actions} busy={busy} />;
   else if (tab === 'billing' && billing && invoices) content = <Billing locale={locale} customer={customer} billing={billing} invoices={invoices} />;
-  else if (tab === 'details') content = <Details locale={locale} customer={customer} />;
+  else if (tab === 'details') content = <Details locale={locale} customer={customer} billing={billing} />;
 
   return (
     <>

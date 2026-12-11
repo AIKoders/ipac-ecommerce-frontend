@@ -1,6 +1,6 @@
 import { translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
-import type { OrderLine } from '@/lib/api/types';
+import type { OrderLine } from '@/lib/api';
 import { Img } from '../shared';
 
 /** Pieces the account's sections share: what an order or a schedule contains. */

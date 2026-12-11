@@ -1,4 +1,4 @@
-import type { Media } from '@/lib/api/types';
+import type { Media } from '@/lib/api';
 import manifest from './manifest.json';
 
 /**

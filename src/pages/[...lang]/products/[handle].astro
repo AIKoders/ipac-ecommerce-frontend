@@ -12,18 +12,19 @@ import { common } from '@/i18n/ns/common';
 import { product as productMessages } from '@/i18n/ns/product';
 import { seo } from '@/i18n/ns/seo';
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { getApi } from '@/lib/api';
+import { getApi, listAll } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import { absoluteUrl, breadcrumbList, productNode } from '@/lib/seo';
 
 export async function getStaticPaths() {
-  const { items } = await getApi(defaultLocale).catalog.listProducts({ limit: 200 });
+  const catalog = getApi(defaultLocale).catalog;
+  const items = await listAll((cursor) => catalog.listProducts({ limit: 100, cursor }));
   return locales.flatMap((locale) => items.map((item) => ({ params: { lang: locale === defaultLocale ? undefined : locale, handle: item.handle } })));
 }
 
 const locale = localeFromParam(Astro.params.lang);
 const api = getApi(locale);
-const [product, settings] = await Promise.all([api.catalog.getProduct(Astro.params.handle), api.store.getSettings()]);
+const [product, recurring] = await Promise.all([api.catalog.getProduct(Astro.params.handle), api.orders.getRecurringPolicy()]);
 const t = translator(productMessages, locale);
 const tc = translator(common, locale);
 const ts = translator(seo, locale);
@@ -34,7 +35,7 @@ const starWidth = `width: ${(product.rating.average / 5) * 100}%`;
 const specifications = [{ label: t('sku'), value: product.sku }, { label: t('soldAs'), value: product.unitLabel }, ...product.specifications];
 // Islands serialize their props into the page: give each only what it renders.
 const { features: _features, specifications: _specifications, variants, optionName, frequentlyBoughtWith, related, ...summary } = product;
-const purchase = { locale, product: { handle: product.handle, title: product.title, unitLabel: product.unitLabel, image: product.image, price: product.price, optionName, variants }, recurring: settings.recurring };
+const purchase = { locale, product: { handle: product.handle, title: product.title, unitLabel: product.unitLabel, image: product.image, price: product.price, optionName, variants }, recurring };
 /** Sample reviews of the prototype, shown until the catalog has real ones. */
 const reviews = [
   { title: t('rev1Title'), body: t('rev1Body'), width: 'width: 100%' },

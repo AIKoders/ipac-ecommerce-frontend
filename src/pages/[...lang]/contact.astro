@@ -10,6 +10,7 @@ import { contact } from '@/i18n/ns/contact';
 import { seo } from '@/i18n/ns/seo';
 import BaseLayout from '@/layouts/BaseLayout.astro';
 import { getApi } from '@/lib/api';
+import { addressLines, addressOneLine } from '@/lib/format';
 import { ORGANIZATION_ID, WEBSITE_ID, absoluteUrl, breadcrumbList } from '@/lib/seo';
 
 export const getStaticPaths = localeStaticPaths;
@@ -21,8 +22,8 @@ const ts = translator(seo, locale);
 const settings = await getApi(locale).store.getSettings();
 // The business has not published its contact details yet: every one of these can be null.
 const { address, phone, email } = settings.contact;
-const addressLines = address ? [[address.line1, address.line2].filter(Boolean).join(', '), `${address.city}, ${address.region} ${address.postalCode}`] : null;
-const mapsUrl = addressLines && `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressLines.join(', '))}`;
+const lines = address ? addressLines(address) : null;
+const mapsUrl = lines && `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addressOneLine(address!))}`;
 const url = absoluteUrl(locale, '/contact');
 const graph = [
   breadcrumbList([
@@ -55,7 +56,7 @@ const graph = [
             <span class="ico"><Icon name="pin" /></span>
             <span>
               <b>{t('warehouse')}</b><br />
-              <span class="mut">{addressLines ? addressLines.map((line, index) => <Fragment>{index > 0 && <br />}{line}</Fragment>) : t('onRequest')}</span>
+              <span class="mut">{lines ? lines.map((line, index) => <Fragment>{index > 0 && <br />}{line}</Fragment>) : t('onRequest')}</span>
             </span>
           </li>
           {
@@ -92,9 +93,9 @@ const graph = [
           <div class="flex flex-col items-center gap-1.5">
             <b class="text-ink">{t('mapTitle')}</b>
             {
-              addressLines && mapsUrl ? (
+              lines && mapsUrl ? (
                 <Fragment>
-                  <span>{addressLines.map((line, index) => <Fragment>{index > 0 && <br />}{line}</Fragment>)}</span>
+                  <span>{lines.map((line, index) => <Fragment>{index > 0 && <br />}{line}</Fragment>)}</span>
                   <a class="lnk" href={mapsUrl} target="_blank" rel="noopener noreferrer">{t('openMaps')}<span class="sr">{` (${t('newTab')})`}</span><Icon name="arrowRight" /></a>
                 </Fragment>
               ) : (

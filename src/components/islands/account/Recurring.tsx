@@ -1,7 +1,7 @@
 import { translator, type Locale } from '@/i18n';
 import { account } from '@/i18n/ns/account';
 import { common } from '@/i18n/ns/common';
-import type { Subscription } from '@/lib/api/types';
+import type { Subscription } from '@/lib/api';
 import { formatDate, formatMoney } from '@/lib/format';
 import { intervalLabel } from '../shared';
 import type { AccountActions } from './model';

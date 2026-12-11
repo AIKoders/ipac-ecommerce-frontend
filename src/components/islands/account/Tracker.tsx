@@ -1,6 +1,6 @@
 import { translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
-import type { FulfillmentStatus } from '@/lib/api/types';
+import type { FulfillmentStatus } from '@/lib/api';
 
 const STEPS = ['statusScheduled', 'statusPacked', 'statusOutForDelivery', 'statusDelivered'] as const;
 

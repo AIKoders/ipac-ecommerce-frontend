@@ -5,7 +5,7 @@ import Logo from '@/components/ui/Logo.astro';
 import { localizePath, translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { header } from '@/i18n/ns/header';
-import type { Category, StoreSettings } from '@/lib/api/types';
+import type { Category, Money, StoreSettings } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
 import LanguageSwitch from './LanguageSwitch.astro';
 import SocialLinks from './SocialLinks.astro';
@@ -15,6 +15,8 @@ export type HeaderSection = 'shop' | 'about' | 'blog' | 'contact' | null;
 interface Props {
   locale: Locale;
   settings: StoreSettings;
+  /** From the checkout's delivery policy; null hides the promo. */
+  freeDeliveryThreshold: Money | null;
   categories: Category[];
   /** Which top-level area the page belongs to, for the active states. */
   section?: HeaderSection;
@@ -22,11 +24,11 @@ interface Props {
   activeCategory?: string;
 }
 
-const { locale, settings, categories, section = null, activeCategory } = Astro.props;
+const { locale, settings, freeDeliveryThreshold, categories, section = null, activeCategory } = Astro.props;
 const t = translator(header, locale);
 const tc = translator(common, locale);
 const to = (path: string) => localizePath(locale, path);
-const threshold = formatMoney(settings.freeDeliveryThreshold, locale).replace(/[.,]00$/, '');
+const threshold = freeDeliveryThreshold && formatMoney(freeDeliveryThreshold, locale).replace(/[.,]00$/, '');
 const phone = settings.contact.phone;
 const pages = [
   { href: `${to('/')}#services`, label: tc('services'), key: 'services' },
@@ -38,11 +40,15 @@ const pages = [
 
 <div class="util">
   <div class="wrap">
-    <span class="u-msg">
-      <Icon name="truck" />
-      <span>{t('freeDeliveryOver')} <b>{threshold}</b></span>
-    </span>
-    <div class="u-r">
+    {
+      threshold && (
+        <span class="u-msg">
+          <Icon name="truck" />
+          <span>{t('freeDeliveryOver')} <b>{threshold}</b></span>
+        </span>
+      )
+    }
+    <div class="u-r ml-auto">
       <span class="u-x"><Icon name="clock" />{t('hours')}</span>
       {
         phone && (

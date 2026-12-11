@@ -3,7 +3,11 @@ import preact from '@astrojs/preact';
 import vercel from '@astrojs/vercel';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, envField, fontProviders } from 'astro/config';
+import { loadEnv } from 'vite';
 import { INLINE_SCRIPTS } from './src/config/inline-scripts';
+import { viteMode } from './src/config/vite-mode';
+import { GROUPS, readPlan, validatePlan, variable } from './src/lib/api/composition/plan';
+import { validateServerKey } from './src/lib/api/composition/validate';
 
 // Astro only exposes .env files to import.meta.env; the values below are read
 // from process.env while the config loads. Variables already set (Vercel, the
@@ -15,6 +19,21 @@ for (const file of ['.env.local', '.env']) {
     // no such file
   }
 }
+
+// An impossible mock/Kart plan stops the dev server and the build here, naming
+// the variable, instead of failing later in a shopper's browser. It reads what
+// Vite will inline (loadEnv with the mode's .env files; it lets process.env win),
+// not just the two files above, in the mode Astro will run: `--mode` for build
+// and dev, production for build, sync and check (which runs sync, ignoring
+// `--mode`), development for dev.
+const mode = viteMode(process.argv);
+const planEnv = { ...process.env, ...loadEnv(mode, process.cwd(), 'PUBLIC_') };
+// loadEnv filters to PUBLIC_, so a server key kept only in a mode file (.env.production) would be invisible. Load that one variable
+// alone (process.env still wins) and hand just it to its validator; no other non-PUBLIC value is read from the files.
+const serverKey = process.env.KART_SERVER_KEY ?? loadEnv(mode, process.cwd(), '').KART_SERVER_KEY;
+const plan = readPlan(planEnv);
+const planProblems = [...validatePlan(plan, planEnv), ...validateServerKey(plan, { ...planEnv, KART_SERVER_KEY: serverKey })];
+if (planProblems.length) throw new Error(`API plan: ${planProblems.join('; ')}`);
 
 /**
  * Canonical origin of this deployment. Production and staging set it; a
@@ -60,7 +79,7 @@ const sha256 = (source: string) => `sha256-${createHash('sha256').update(source)
 export default defineConfig({
   site: SITE,
   output: 'static',
-  adapter: vercel({ webAnalytics: { enabled: false } }),
+  adapter: vercel({ maxDuration: 25, webAnalytics: { enabled: false } }),
   integrations: [preact()],
   trailingSlash: 'never',
   build: {
@@ -101,9 +120,13 @@ export default defineConfig({
       PUBLIC_SITE_URL: envField.string({ context: 'client', access: 'public', default: 'http://localhost:4321', url: true }),
       PUBLIC_APP_ENV: envField.enum({ context: 'client', access: 'public', values: ['production', 'staging', 'development'], default: 'development' }),
       PUBLIC_INDEXABLE: envField.boolean({ context: 'client', access: 'public', default: false }),
-      PUBLIC_API_MODE: envField.enum({ context: 'client', access: 'public', values: ['mock', 'http'], default: 'mock' }),
+      // Retired: optional and without a default only so validatePlan can see a leftover `http`.
+      PUBLIC_API_MODE: envField.enum({ context: 'client', access: 'public', values: ['mock', 'http'], optional: true }),
+      ...Object.fromEntries(GROUPS.map((group) => [variable(group), envField.enum({ context: 'client', access: 'public', values: ['mock', 'kart'], default: 'mock' })])),
       PUBLIC_API_URL: envField.string({ context: 'client', access: 'public', optional: true, url: true }),
       PUBLIC_KART_KEY: envField.string({ context: 'client', access: 'public', optional: true, startsWith: 'pk_' }),
+      // Server only, never PUBLIC_: the store server key (KART-340 G1). Optional because dev and staging run on the publishable key; validateServerKey (config load only) requires it in production and an sk_ shape whenever it is set.
+      KART_SERVER_KEY: envField.string({ context: 'server', access: 'secret', optional: true, startsWith: 'sk_' }),
       KPULSE_URL: envField.string({ context: 'server', access: 'public', default: 'https://kpulse.aikoders.us', url: true }),
       KPULSE_ENVIRONMENT: envField.string({ context: 'server', access: 'public', optional: true }),
       KPULSE_KEY: envField.string({ context: 'server', access: 'secret', optional: true }),

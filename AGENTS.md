@@ -9,7 +9,7 @@ Astro 7 storefront for ipac (business supplies, Southwest Florida), English and 
 | Framework | Astro 7, `output: 'static'`, `@astrojs/vercel` (on-demand routes opt in with `prerender = false`) |
 | Interactivity | Preact islands + nanostores. No React. |
 | Styling | Tailwind v4 (`@tailwindcss/vite`), tokens in `@theme` in `src/styles/global.css`; the design system's component classes in `src/styles/*.css` |
-| Data | `getApi(locale)` → `StorefrontApi` (`src/lib/api`). `PUBLIC_API_MODE=mock` or `http` |
+| Data | `getApi(locale)` → `StorefrontApi` (`src/lib/api`). `PUBLIC_API_<GROUP>=mock\|kart` per group (store, account, shop, orders, content, forms; unset = mock) |
 | i18n | `en` (no prefix) and `es` (`/es/…`); JSON dictionaries per namespace |
 | Checks | `bunx astro check`, `bun test`, `bun run build` |
 
@@ -49,10 +49,18 @@ Astro 7 storefront for ipac (business supplies, Southwest Florida), English and 
 
 ## API layer (`src/lib/api`)
 
-- `types.ts` is the frontend's domain model (camelCase, money in minor units, ISO dates).
-- `contracts.ts` is the port, `StorefrontApi`. Add a method there first, then to both adapters.
-- `mock/` is a backend in the browser: fixtures (`mock/fixtures/*.json`, text as `{ en, es }`) plus localStorage. It owns the business rules a backend would (volume tiers, recurring discount, shipping, tax).
-- `http/` is the Kart adapter. Its `ROUTES` table and `adapt` mappers are the only places that know Kart's wire format.
+- `domain/` is the frontend's domain model, one file per area (camelCase, money in minor units, ISO dates).
+- `ports/` holds one port per area; `StorefrontApi` is their union. A port belongs to exactly one group (`composition/plan.ts` `PORT_GROUP`). Add a method to the port in `ports/` first, then to both adapters.
+- `adapters/mock/` is a backend in the browser: fixtures (`adapters/mock/fixtures/*.json`, text as `{ en, es }`) plus localStorage. It owns the business rules a backend would (volume tiers, recurring discount, shipping, tax).
+- `adapters/kart/` is the Kart adapter. Its `routes`, `types` and `mappers` (with the `services` that call them) are the only places that know Kart's wire format. `transport/` holds the client, errors, pagination, the browser session and the guest-cart reference.
+- Each adapter exposes its ports as groups (`adapters/<mock|kart>/groups/<group>.ts`, `create(locale)`), lazy and free of side effects at import.
+- `composition/` is the only place that knows both adapters. `index.ts` picks, per group, with a literal `import.meta.env.PUBLIC_API_<GROUP> === 'kart'` at module top level (the bundler needs the constant to drop the unused adapter; never read it through `config/env.ts` or a loop). `plan.ts` is pure: groups, `PORT_GROUP`, `KART_READY`, the rules between groups; `astro.config.ts` runs `validatePlan` at config load.
+- Groups: `store`; `account` (auth, account, newsletter); `shop` (catalog, cart, checkout options); `orders`; `content`; `forms` (contact). Two rules are enforced: `shop` on Kart needs `account` on Kart and `orders` on Kart; `orders` on Kart needs `shop` and `account` on Kart. The account port is split: order history and subscriptions are on the orders port, reorder is `cart.addLines`, so `account` can enter `KART_READY` on its own once its leg is recorded. Any group on Kart also needs `PUBLIC_API_URL` and `PUBLIC_KART_KEY`.
+- `KART_READY` lists the groups verified against Kart; the build refuses a group on Kart that is not in it. A group joins only when its Kart contract leg has no todo and passes. Today: `store` (its settings carry identity only; the delivery threshold is `checkout.getDeliveryPolicy` and the recurring policy `orders.getRecurringPolicy`, both nullable, so a null hides the header promo and the recurring UI).
+- `index.ts` is the only public door (`getApi`, `apiPlan`, domain types, `ApiError`); `server.ts` is the server-only door (session routes, request guard), used only by `src/pages/api/**` and `src/middleware.ts`. `PUBLIC_API_MODE` is retired; the build fails if it is `http`.
+- Store server key (KART-340 G1): `KART_SERVER_KEY` (`sk_…`, never `PUBLIC_`) is read only in `composition/server.ts`, so only `src/pages/api/**` and the middleware reach it. The BFF sends it in `X-Kart-Key` plus `X-Kart-Shopper-Ip` (one public IP from `x-forwarded-for`, else `x-real-ip`; omitted when invalid). Dev and staging may run on the `pk_`; production with `PUBLIC_API_ACCOUNT=kart` needs the key (`validateServerKey`, config-load only in `composition/validate.ts`, refuses the build; a key that is set must start with `sk_` in any environment). Verify and refresh answer 503 without it; sign-out still clears cookies. Refresh timeouts keep the cookies and answer 503 `Retry-After: 2`; the browser session retries once on its own while under ~45 s since the request started, because Kart's 60 s replay window (G2) only guarantees recovery inside it. A 400 `invalid_shopper_ip` is retried once without the header.
+- Cart rule (KART-337): a signed-in cart uses the Bearer and `/carts/mine`, never `X-Cart-Token`; after sign-in the guest reference is dropped; a 404 on a guest cart drops the reference and starts a new cart lazily.
+- Tests are local-only: `test/` is git-excluded and never committed (`bun test --tsconfig-override ./tsconfig.json`). There is no CI.
 - Errors are `ApiError` with a stable `code` (Kart's problem+json). Branch on `code`, never on message text.
 
 ## SEO

@@ -70,7 +70,7 @@ export function ContactForm({ locale }: { locale: Locale }) {
     setErrors({});
     setFailed(false);
     try {
-      await getApi(locale).forms.submitContact({
+      await getApi(locale).contact.submit({
         name: text('name'),
         business: text('business') || undefined,
         email: text('email'),

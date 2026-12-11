@@ -1,0 +1,35 @@
+/**
+ * Every Kart path the storefront calls, in one table. When Kart's OpenAPI
+ * disagrees with one of them, this is the only place to fix it.
+ */
+export const ROUTES = {
+  settings: '/channel',
+  categories: '/categories',
+  category: (handle: string) => `/categories/${encodeURIComponent(handle)}`,
+  products: '/products',
+  product: (handle: string) => `/products/${encodeURIComponent(handle)}`,
+  search: '/search',
+  posts: '/pages',
+  post: (slug: string) => `/pages/${encodeURIComponent(slug)}`,
+  faqs: '/faqs',
+  carts: '/carts',
+  cartMine: '/carts/mine',
+  cart: (id: string) => `/carts/${id}`,
+  cartLines: (id: string) => `/carts/${id}/lines`,
+  cartLine: (id: string, lineId: string) => `/carts/${id}/lines/${encodeURIComponent(lineId)}`,
+  cartCheckout: (id: string) => `/carts/${id}/checkout`,
+  checkoutComplete: (id: string) => `/checkouts/${id}/complete`,
+  checkoutOptions: (id: string) => `/carts/${id}/checkout-options`,
+  authRequestCode: '/auth/email-code',
+  authVerifyCode: '/auth/email-code/verify',
+  authRefresh: '/auth/refresh',
+  authSignOut: '/auth/sign-out',
+  meConsents: '/me/consents',
+  orders: '/orders',
+  order: (number: string) => `/orders/${encodeURIComponent(number)}`,
+  subscriptions: '/subscriptions',
+  subscription: (id: string) => `/subscriptions/${id}`,
+  subscriptionSkip: (id: string) => `/subscriptions/${id}/skip`,
+  contact: '/forms/contact',
+  newsletter: '/newsletter',
+} as const;

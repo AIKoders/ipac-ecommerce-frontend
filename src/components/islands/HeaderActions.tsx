@@ -8,7 +8,7 @@ import { header } from '@/i18n/ns/header';
 import { formatMoney } from '@/lib/format';
 import { boot } from '@/stores/boot';
 import { $cart, $justAdded, closeCart, setQuantity, toggleCart } from '@/stores/cart';
-import { $session, signOut } from '@/stores/session';
+import { $session, isUnavailable, signOut } from '@/stores/session';
 import { $panel, closePanels, togglePanel } from '@/stores/ui';
 import { Img, Stepper, intervalLabel } from './shared';
 
@@ -47,6 +47,17 @@ export function HeaderActions({ locale }: { locale: Locale }) {
             {tc('account')}
           </span>
         </button>
+      ) : isUnavailable(session) ? (
+        // Kart is unreachable: the shopper may well be signed in, so link to the account (which offers a retry) instead of to sign-in.
+        <a class="nbtn" href={to('/account')} aria-label={tc('account')}>
+          <span class="nic">
+            <Icon name="user" />
+          </span>
+          <span class="two">
+            <small>{t('accountRetrySmall')}</small>
+            {tc('account')}
+          </span>
+        </a>
       ) : (
         <a class="nbtn" href={to('/account/sign-in')} aria-label={tc('account')}>
           <span class="nic">

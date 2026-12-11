@@ -7,8 +7,7 @@ import { localizePath, translator, type Locale } from '@/i18n';
 import { common } from '@/i18n/ns/common';
 import { seo } from '@/i18n/ns/seo';
 import BaseLayout from '@/layouts/BaseLayout.astro';
-import { getApi } from '@/lib/api';
-import type { Category } from '@/lib/api/types';
+import { getApi, type Category } from '@/lib/api';
 import { absoluteUrl, breadcrumbList, itemList } from '@/lib/seo';
 
 /** The catalog listing page, for all supplies or for one aisle. */
